@@ -201,6 +201,10 @@ export const hand: BodyPart = {
   ],
   measurements: [],
   rayLandmarks: ["d3MCP", "d1MCP", "d5MCP"],
+  // An isolated limb: radial and ulnar sides, not left and right. Measured on
+  // the version before this flag existed: every one of the 3,240 reachable
+  // lateral states printed a boxed lead "L" over a model of the RIGHT hand.
+  namesPatientSides: false,
   presets: [
     { id: "PA", name: "PA", yaw: 180, description: "Palm against the IR" },
     { id: "PA_OBL", name: "PA oblique", yaw: 135, description: "Palm down, hand rotated 45 degrees off the IR" },

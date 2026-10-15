@@ -109,8 +109,13 @@ export interface ImageResult {
    * Orientation labels at the viewer's left / right edge of the image
    * (R/L for AP/PA/obliques, A/P for laterals) plus, for laterals, the
    * lead marker of the side against the IR.
+   *
+   * null means "this image carries no marker at that edge", which is the case
+   * for a part whose `namesPatientSides` is false on an AP/PA/oblique. The
+   * laterals' A/P are anterior/posterior and so survive on every part.
+   * `lateralSide` is a patient-side claim and is absent on those parts too.
    */
-  markers: { left: string; right: string; lateralSide?: "R" | "L" };
+  markers: { left: string | null; right: string | null; lateralSide?: "R" | "L" };
   landmarks: Record<string, ProjectedLandmark>;
   shapes: Shape2D[];
   measurements: Record<string, MeasurementResult>;
@@ -152,18 +157,35 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
   const flipped = !position.isLateral && leftWorld[0] < 0;
   const toDisplay = (uv: Vec2): Vec2 => (flipped ? [-uv[0], uv[1]] : uv);
 
+  // Every patient-side claim on the image is gated on the part's own
+  // `namesPatientSides`, so a part that has no left and right says nothing
+  // about them anywhere - not at the edges, not on the lead marker, not in the
+  // caption. The alternative, a branch on the part's id in the renderer, would
+  // have put the decision where it cannot be read off the data.
   let markers: ImageResult["markers"];
   let convention: string;
   if (position.isLateral) {
-    const sideNearIR = leftWorld[2] < 0 ? "L" : "R";
+    // A/P are anterior/posterior, which every part has, so they are not gated.
     const anteriorRight = applyMat(R, [0, 0, 1])[0] > 0;
-    markers = anteriorRight
-      ? { left: "P", right: "A", lateralSide: sideNearIR }
-      : { left: "A", right: "P", lateralSide: sideNearIR };
-    convention = `Lateral: viewed from the tube side; ${sideNearIR === "L" ? "left" : "right"} side against IR`;
-  } else {
+    const edges = anteriorRight ? { left: "P", right: "A" } : { left: "A", right: "P" };
+    if (body.namesPatientSides) {
+      const sideNearIR = leftWorld[2] < 0 ? "L" : "R";
+      markers = { ...edges, lateralSide: sideNearIR };
+      convention = `Lateral: viewed from the tube side; ${sideNearIR === "L" ? "left" : "right"} side against IR`;
+    } else {
+      markers = edges;
+      convention = "Lateral: viewed from the tube side";
+    }
+  } else if (body.namesPatientSides) {
     markers = { left: "R", right: "L" };
     convention = "Anatomical position: patient's right on viewer's left";
+  } else {
+    // The mirror still runs on PA-type positions, so both an AP and a PA are
+    // presented as if seen from the front. Saying "viewed from the tube side"
+    // here - the laterals' wording - would be true of the AP and FALSE of the
+    // PA, which is the whole reason the mirror exists.
+    markers = { left: null, right: null };
+    convention = "Viewed from the front, as in anatomical position";
   }
 
   // Which way the patient's left ends up on the display x axis. The mirror

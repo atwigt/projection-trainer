@@ -98,6 +98,24 @@ export interface BodyPart {
   measurements: MeasurementDef[];
   /** Landmarks whose rays are drawn in 3D when no scenario is active. */
   rayLandmarks: string[];
+  /**
+   * Whether the patient's LEFT and RIGHT are meaningful across this image, and
+   * so whether it carries the R/L edge markers and a caption naming which edge
+   * is which.
+   *
+   * True for the trunk, and for the shoulder GIRDLE, which spans the midline
+   * and carries the SC joint on it. False for an isolated limb: a hand on a
+   * receptor has a radial and an ulnar side, not a left and a right, and a lead
+   * marker on a limb film names the LIMB, not an edge of the image. The part
+   * still models one named side and every label still says which - see the
+   * `single-sided parts` block in tests/bodyParts.test.ts - but nothing in the
+   * image claims that a side of the IMAGE is a side of the patient.
+   *
+   * Required rather than optional on purpose. A default would let a new part
+   * inherit a side claim nobody checked, and a wrong side letter is the one
+   * thing on this image a student has no way of detecting.
+   */
+  namesPatientSides: boolean;
   presets: Preset[];
   defaults: {
     presetId: string;

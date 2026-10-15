@@ -134,6 +134,11 @@ export const elbow: BodyPart = {
   landmarks,
   measurements: [],
   rayLandmarks: ["medEpicondyle", "latEpicondyle", "radialHead"],
+  // An isolated limb. It has a medial and a lateral side, not a left and a
+  // right, so no edge of this image is the patient's right. Measured on the
+  // version before this flag existed: 1,296 of the 13,608 reachable states
+  // printed a boxed lead "L" over a model of the patient's RIGHT elbow.
+  namesPatientSides: false,
   presets: [
     { id: "AP", name: "AP", yaw: 0, description: "Extended and supinated, posterior elbow against the IR" },
     { id: "LAT", name: "Lateral", yaw: -90, description: "Flexed 90 degrees, lateral surface against the IR" },

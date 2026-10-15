@@ -178,6 +178,8 @@ export const pelvis: BodyPart = {
   landmarks,
   measurements: [],
   rayLandmarks: ["rFemHead", "lFemHead", "symphysis"],
+  // The trunk: both hip bones and the symphysis on the midline between them.
+  namesPatientSides: true,
   presets: [
     { id: "AP", name: "AP", yaw: 0, description: "Supine, posterior pelvis against the IR" },
   ],

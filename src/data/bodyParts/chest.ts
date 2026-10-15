@@ -292,6 +292,8 @@ export const chest: BodyPart = {
     { id: "lSC-mid", label: "L SC joint → spine midline", kind: "pointToLine", point: "lSC", line: midline },
   ],
   rayLandmarks: ["rSC", "lSC", "spT2"],
+  // The trunk: the image spans the midline and both sides are on it.
+  namesPatientSides: true,
   presets: [
     { id: "PA", name: "PA", yaw: 180, description: "Anterior chest against the IR" },
     { id: "AP", name: "AP", yaw: 0, description: "Posterior chest against the IR" },

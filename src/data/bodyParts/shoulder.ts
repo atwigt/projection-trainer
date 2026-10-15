@@ -152,6 +152,11 @@ export const shoulder: BodyPart = {
   landmarks,
   measurements: [],
   rayLandmarks: ["humeralHead", "glenoid", "acromion"],
+  // A GIRDLE, not a limb: the field reaches the midline and the SC joint sits
+  // on it, so which edge of the image is the patient's right is a real
+  // question with a real answer here. This is the one single-sided part that
+  // keeps the R/L markers, and it keeps them for that reason.
+  namesPatientSides: true,
   presets: [
     { id: "AP", name: "AP", yaw: 0, description: "Posterior shoulder against the IR" },
     { id: "AP_INT", name: "AP internal", yaw: -40, description: "Arm internally rotated, lesser tuberosity in profile" },

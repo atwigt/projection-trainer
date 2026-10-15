@@ -140,7 +140,12 @@ describe.each(ENTRIES)("body part: %s", (key, entry) => {
     for (const p of square) {
       const img = computeImage(b, stateFor(b, p.id));
       expect(img.position.isLateral, `${key}/${p.id}`).toBe(false);
-      expect(img.markers.left, `${key}/${p.id}`).toBe("R");
+      // The marker is the part's own claim, so it is checked against the
+      // part's declaration rather than against "R". The geometry below is
+      // asserted either way: a part that draws no R marker still has to put
+      // its right-sided anatomy on the viewer's left, because that is what
+      // keeps it readable beside the parts that do.
+      expect(img.markers.left, `${key}/${p.id}`).toBe(b.namesPatientSides ? "R" : null);
       for (const l of b.landmarks) {
         if (Math.abs(l.position[0]) < 0.5) continue; // midline: no side to get wrong
         const side = l.position[0] > 0 ? "L" : "R";
@@ -150,6 +155,51 @@ describe.each(ENTRIES)("body part: %s", (key, entry) => {
         );
       }
     }
+  });
+});
+
+/**
+ * `namesPatientSides`, swept over reachable states rather than read off one
+ * default projection.
+ *
+ * The rule is absolute and that is why it is worth a sweep: a part that does
+ * not name the patient's sides must make NO patient-side claim anywhere in its
+ * image, in any state the sliders can reach - not an edge marker, not the
+ * lateral lead marker, not the caption. Before this flag existed the elbow and
+ * the hand printed a boxed lead "L" over a model of the patient's RIGHT limb in
+ * 1,296 and 3,240 reachable states respectively, which is the defect this
+ * pins, and it only appears on laterals - so the sweep asserts it reached
+ * them.
+ */
+describe.each(ENTRIES)("side claims: %s", (key, entry) => {
+  const b = entry.body;
+  const YAW_OFFSETS = [-60, -45, -30, -15, 0, 15, 30, 45, 60];
+
+  it("makes a patient-side claim only if it declares that it names sides", () => {
+    let laterals = 0;
+    let others = 0;
+    for (const p of b.presets)
+      for (const yawOffset of YAW_OFFSETS)
+        for (const tilt of [-30, 0, 30]) {
+          const img = computeImage(b, { ...stateFor(b, p.id), yawOffset, tilt });
+          const where = `${key}/${p.id} yaw+${yawOffset} tilt${tilt}`;
+          if (img.position.isLateral) laterals++;
+          else others++;
+          // A/P are anterior/posterior and belong on any part's lateral.
+          const sideClaims = [img.markers.left, img.markers.right, img.markers.lateralSide]
+            .filter((m) => m === "R" || m === "L");
+          if (b.namesPatientSides) {
+            expect(sideClaims.length, `${where}: expected side markers`).toBeGreaterThan(0);
+          } else {
+            expect(sideClaims, `${where}: side marker on a part that names no sides`).toEqual([]);
+            expect(img.convention, where).not.toMatch(/\b(left|right)\b/i);
+          }
+        }
+    // Premise, not decoration: the lead marker only exists on laterals, so a
+    // sweep that reached none of them would pass while covering nothing.
+    expect(others, `${key}: sweep reached no AP/PA/oblique state`).toBeGreaterThan(0);
+    if (!b.namesPatientSides)
+      expect(laterals, `${key}: sweep reached no lateral, so the lead marker went unchecked`).toBeGreaterThan(0);
   });
 });
 

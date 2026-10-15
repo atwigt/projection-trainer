@@ -230,14 +230,21 @@ export function Radiograph2D() {
           ))}
         </g>
 
-        {/* orientation markers */}
+        {/* Orientation markers. A null edge means the part makes no claim
+            about that edge (see `namesPatientSides` in data/types.ts); the
+            decision is the part's, so all the renderer does is not draw an
+            empty label. */}
         <g fontWeight={700} fontSize={2.2} fontFamily="Helvetica, Arial, sans-serif">
-          <text x={-W / 2 + 1.2} y={-H / 2 + 3} fill="#f5f5f5">
-            {img.markers.left}
-          </text>
-          <text x={W / 2 - 1.2} y={-H / 2 + 3} fill="#f5f5f5" textAnchor="end">
-            {img.markers.right}
-          </text>
+          {img.markers.left && (
+            <text x={-W / 2 + 1.2} y={-H / 2 + 3} fill="#f5f5f5">
+              {img.markers.left}
+            </text>
+          )}
+          {img.markers.right && (
+            <text x={W / 2 - 1.2} y={-H / 2 + 3} fill="#f5f5f5" textAnchor="end">
+              {img.markers.right}
+            </text>
+          )}
           {img.markers.lateralSide && (
             <g>
               <rect x={-1.6} y={-H / 2 + 0.8} width={3.2} height={3} rx={0.3} fill="none" stroke="#f5f5f5" strokeWidth={0.15} />
