@@ -1,0 +1,149 @@
+/**
+ * Simplified RIGHT elbow. Coordinates in cm; see ../types.ts.
+ *
+ * LOCAL FRAME. The axes are the patient's, unchanged, so the display mirror
+ * and the R/L markers stay truthful:
+ *   +x = patient's LEFT, +y = SUPERIOR, +z = ANTERIOR.
+ * For a RIGHT elbow that means +x is MEDIAL and -x is LATERAL. So the medial
+ * epicondyle sits at +x and the lateral epicondyle and the radial head at -x.
+ * ORIGIN = the AP elbow centring point: the middle of the humero-ulnar joint
+ * space, on the mid-epicondylar line.
+ * LONG AXIS = +y, the patient's own: the part is modelled in ANATOMICAL
+ * POSITION, arm at the side and forearm SUPINATED, which is what makes the
+ * radius lateral and the AP projection the true AP. Humerus runs to +y,
+ * forearm to -y, so yaw/tilt/lordotic keep their meaning and yaw 0 is an AP
+ * with the posterior elbow against the receptor.
+ *
+ * ONE SIDE ONLY. This is the patient's RIGHT elbow and every label says so.
+ *
+ * Proportions are approximate and chosen for teaching. Basic landmarks only.
+ */
+import type { Vec3 } from "../../geometry/vec";
+import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
+
+const BONE = "#ddd5c4";
+const BONE_DARK = "#c9bfaa";
+
+function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
+  const pts: Vec3[] = [];
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      for (const sz of [-1, 1]) pts.push([cx + (sx * w) / 2, cy + (sy * h) / 2, cz + (sz * d) / 2]);
+  return pts;
+}
+
+const MED_EPI: Vec3 = [3.2, 0.9, -0.4];
+const LAT_EPI: Vec3 = [-2.9, 0.9, -0.4];
+const OLECRANON: Vec3 = [0.3, 1.3, -2.7];
+const RADIAL_HEAD: Vec3 = [-2.1, -1.7, 0.2];
+const JOINT_SPACE: Vec3 = [0, 0, 0];
+
+// ------------------------------------------------------------ distal humerus
+const humerus: HullPrimitive = {
+  id: "humerus",
+  name: "Right distal humerus",
+  kind: "hull",
+  layer: "bone",
+  color: BONE,
+  points: [
+    ...box(0.2, 6.5, -0.3, 3.0, 9.0, 2.8), // shaft
+    ...box(0.2, 1.2, -0.4, 7.4, 2.6, 3.0), // epicondylar flare
+    ...box(0.1, 0.3, 0.0, 4.6, 1.8, 2.6), // trochlea + capitulum
+  ],
+};
+
+const medialEpicondyle: HullPrimitive = {
+  id: "medialEpicondyle",
+  name: "Right medial epicondyle",
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  points: box(3.2, 0.9, -0.4, 1.9, 1.9, 1.9),
+};
+
+const lateralEpicondyle: HullPrimitive = {
+  id: "lateralEpicondyle",
+  name: "Right lateral epicondyle",
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  points: box(-2.9, 0.9, -0.4, 1.7, 1.7, 1.7),
+};
+
+// ------------------------------------------------------------------- ulna
+const ulna: HullPrimitive = {
+  id: "ulna",
+  name: "Right ulna",
+  kind: "hull",
+  layer: "bone",
+  color: BONE,
+  points: [
+    ...box(0.3, 1.0, -2.2, 2.4, 2.8, 2.4), // olecranon
+    ...box(0.6, -1.2, -0.6, 2.2, 2.6, 2.4), // coronoid / trochlear notch
+    ...box(1.0, -8.0, -0.4, 2.0, 11.0, 2.0), // shaft
+  ],
+};
+
+// ------------------------------------------------------------------ radius
+const radius: HullPrimitive = {
+  id: "radius",
+  name: "Right radius",
+  kind: "hull",
+  layer: "bone",
+  color: BONE,
+  points: [
+    ...box(-2.1, -1.7, 0.2, 2.2, 1.6, 2.2), // head
+    ...box(-2.0, -3.4, 0.2, 1.6, 2.0, 1.6), // neck
+    ...box(-2.2, -4.6, 0.3, 2.4, 1.6, 2.0), // tuberosity
+    ...box(-2.2, -9.5, 0.2, 1.8, 9.0, 1.8), // shaft
+  ],
+};
+
+const softTissue: EllipsoidPrimitive = {
+  id: "elbowSoft",
+  name: "Soft tissue (elbow)",
+  kind: "ellipsoid",
+  layer: "soft",
+  color: "#c8b7a6",
+  opacity: 0.12,
+  center: [0.2, -0.5, -0.3],
+  radii: [5.6, 11.0, 4.4],
+};
+
+const primitives: Primitive[] = [
+  softTissue,
+  humerus,
+  medialEpicondyle,
+  lateralEpicondyle,
+  ulna,
+  radius,
+];
+
+const landmarks: Landmark[] = [
+  { id: "medEpicondyle", label: "Right medial epicondyle", short: "Med epi", color: "#3a7bd5", position: MED_EPI },
+  { id: "latEpicondyle", label: "Right lateral epicondyle", short: "Lat epi", color: "#e4572e", position: LAT_EPI },
+  { id: "olecranon", label: "Right olecranon", short: "Olecranon", color: "#d9a400", position: OLECRANON, labelSide: "above" },
+  { id: "radialHead", label: "Right radial head", short: "Rad head", color: "#17a589", position: RADIAL_HEAD },
+  { id: "jointSpace", label: "Right humero-ulnar joint space", short: "Joint", color: "#8e5cc2", position: JOINT_SPACE, labelSide: "below" },
+];
+
+export const elbow: BodyPart = {
+  id: "elbow",
+  name: "Elbow (right)",
+  primitives,
+  landmarks,
+  measurements: [],
+  rayLandmarks: ["medEpicondyle", "latEpicondyle", "radialHead"],
+  presets: [
+    { id: "AP", name: "AP", yaw: 0, description: "Extended and supinated, posterior elbow against the IR" },
+    { id: "LAT", name: "Lateral", yaw: -90, description: "Flexed 90 degrees, lateral surface against the IR" },
+    { id: "OBL_EXT", name: "External oblique", yaw: -45, description: "Rotated laterally, radial head clear of the ulna" },
+    { id: "OBL_INT", name: "Internal oblique", yaw: 45, description: "Rotated medially, coronoid process in profile" },
+  ],
+  // 18 x 24 cm: the standard small-bone receptor, and an elbow with enough
+  // humerus and forearm either side of the joint fits it.
+  ir: { widthCm: 18, heightCm: 24 },
+  // 40" SID and the joint essentially on the receptor: a table-top elbow has
+  // no grid, so the gap is the soft tissue and the sponge, not a Bucky.
+  defaults: { presetId: "AP", sidCm: 40 * 2.54, gapCm: 1.5 },
+};

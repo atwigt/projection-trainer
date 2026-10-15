@@ -7,6 +7,7 @@ import type { Scenario } from "../scenarios/types";
 import { chestScenarios } from "../scenarios/chest";
 import type { BodyPart } from "../types";
 import { chest } from "./chest";
+import { elbow } from "./elbow";
 import { pelvis } from "./pelvis";
 import { shoulder } from "./shoulder";
 
@@ -21,6 +22,7 @@ export const bodyParts: Record<string, BodyPartEntry> = {
   // has to read an empty list without falling over.
   pelvis: { body: pelvis, scenarios: [] },
   shoulder: { body: shoulder, scenarios: [] },
+  elbow: { body: elbow, scenarios: [] },
 };
 
 export const defaultBodyPartId = "chest";
