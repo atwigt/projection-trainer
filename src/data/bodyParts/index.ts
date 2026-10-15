@@ -8,6 +8,7 @@ import { chestScenarios } from "../scenarios/chest";
 import type { BodyPart } from "../types";
 import { chest } from "./chest";
 import { pelvis } from "./pelvis";
+import { shoulder } from "./shoulder";
 
 export interface BodyPartEntry {
   body: BodyPart;
@@ -19,6 +20,7 @@ export const bodyParts: Record<string, BodyPartEntry> = {
   // Scenarios are per-part and the new parts have none yet; the learn panel
   // has to read an empty list without falling over.
   pelvis: { body: pelvis, scenarios: [] },
+  shoulder: { body: shoulder, scenarios: [] },
 };
 
 export const defaultBodyPartId = "chest";

@@ -1,0 +1,169 @@
+/**
+ * Simplified RIGHT shoulder girdle. Coordinates in cm; see ../types.ts.
+ *
+ * LOCAL FRAME. The axes are the patient's, unchanged, because that is what
+ * keeps the display mirror and the R/L markers truthful:
+ *   +x = patient's LEFT, +y = SUPERIOR, +z = ANTERIOR.
+ * For a RIGHT shoulder that means +x is MEDIAL (toward the midline) and -x is
+ * LATERAL. The clavicle therefore runs from the SC joint at large +x out to
+ * the acromion near x = 0, and the humerus hangs below at -x.
+ * ORIGIN = the AP shoulder centring point: the glenohumeral joint.
+ * LONG AXIS = +y, the patient's own, so yaw/tilt/lordotic keep their meaning
+ * and yaw 0 is an AP with the posterior shoulder against the receptor.
+ *
+ * ONE SIDE ONLY. This part models the patient's RIGHT shoulder and every label
+ * says so. There is no left/right toggle; a left shoulder would be its own
+ * part, and that is a follow-up rather than a hidden mirror flag.
+ *
+ * The part is modelled in ANATOMICAL POSITION - arm at the side, palm forward.
+ * Proportions are approximate and chosen for teaching. Basic landmarks only.
+ */
+import type { Vec3 } from "../../geometry/vec";
+import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive, TubePrimitive } from "../types";
+
+const BONE = "#ddd5c4";
+const BONE_DARK = "#c9bfaa";
+
+function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
+  const pts: Vec3[] = [];
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      for (const sz of [-1, 1]) pts.push([cx + (sx * w) / 2, cy + (sy * h) / 2, cz + (sz * d) / 2]);
+  return pts;
+}
+
+const HUMERAL_HEAD: Vec3 = [-1.0, 0.8, 0.0];
+const GLENOID: Vec3 = [1.4, 0.0, -0.6];
+const ACROMION: Vec3 = [-1.2, 4.6, -1.2];
+const AC_JOINT: Vec3 = [0.6, 5.0, -0.6];
+const CORACOID: Vec3 = [2.6, 3.0, 2.4];
+const SC_JOINT: Vec3 = [15.5, 2.2, 5.5];
+const INF_ANGLE: Vec3 = [5.0, -12.5, -5.2];
+
+// ---------------------------------------------------------------- scapula
+const scapula: HullPrimitive = {
+  id: "scapula",
+  name: "Right scapula",
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  density: 0.5,
+  points: [
+    ACROMION,
+    [-0.2, 4.2, -3.4], // spine of scapula, lateral end
+    GLENOID,
+    [2.2, -1.6, -2.2], // lateral border, upper
+    INF_ANGLE,
+    [8.5, -2.0, -6.0], // medial border
+    [8.0, 4.0, -6.2], // superior angle
+    CORACOID,
+    // A second, slightly deeper copy so the hull is a solid, not a sheet:
+    // ConvexGeometry needs non-coplanar points to build a mesh at all.
+    [-1.2, 4.6, -2.0],
+    [5.0, -12.5, -6.0],
+    [8.5, -2.0, -6.8],
+    [2.2, -1.6, -3.0],
+  ],
+};
+
+// ---------------------------------------------------------------- clavicle
+const clavicle: TubePrimitive = {
+  id: "clavicle",
+  name: "Right clavicle",
+  kind: "tube",
+  layer: "bone",
+  color: BONE,
+  radius: 0.75,
+  points: [SC_JOINT, [11.5, 2.8, 5.0], [7.0, 3.8, 3.0], [3.0, 4.6, 0.6], AC_JOINT],
+};
+
+// ---------------------------------------------------------------- humerus
+const humerus: HullPrimitive = {
+  id: "humerus",
+  name: "Right proximal humerus",
+  kind: "hull",
+  layer: "bone",
+  color: BONE,
+  points: [
+    ...box(-1.0, 0.8, 0.0, 4.6, 4.6, 4.6), // head
+    ...box(-1.6, -3.2, 0.0, 3.6, 3.0, 3.6), // surgical neck
+    ...box(-1.8, -11.0, 0.0, 3.0, 8.0, 3.0), // shaft, upper third
+  ],
+};
+
+/** Greater tuberosity, the lateral bump an AP with the arm rotated shows off. */
+const tuberosity: HullPrimitive = {
+  id: "greaterTuberosity",
+  name: "Right greater tuberosity",
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  points: box(-3.0, 1.2, 0.2, 2.2, 2.6, 2.6),
+};
+
+// ---------------------------------------------------------------- ribs/soft
+/** Two upper ribs, so the shoulder is not floating in nothing. */
+const rib = (n: 1 | 2): TubePrimitive => ({
+  id: `rib${n}`,
+  name: `Right rib ${n}`,
+  kind: "tube",
+  layer: "bone",
+  color: BONE_DARK,
+  density: 0.6,
+  radius: 0.4,
+  points: [
+    [16.5, 2.0 - 2.4 * (n - 1), -3.5],
+    [12.0, 0.6 - 2.4 * (n - 1), -5.0],
+    [7.0, -1.0 - 2.4 * (n - 1), -3.0],
+    [4.5, -2.0 - 2.4 * (n - 1), 1.5],
+    [8.0, -2.6 - 2.4 * (n - 1), 5.0],
+    [14.0, -3.0 - 2.4 * (n - 1), 6.0],
+  ],
+});
+
+const softTissue: EllipsoidPrimitive = {
+  id: "shoulderSoft",
+  name: "Soft tissue (shoulder)",
+  kind: "ellipsoid",
+  layer: "soft",
+  color: "#c8b7a6",
+  opacity: 0.1,
+  center: [3.0, -2.0, 0],
+  radii: [14, 13, 8],
+};
+
+const primitives: Primitive[] = [softTissue, rib(1), rib(2), scapula, clavicle, humerus, tuberosity];
+
+// ---------------------------------------------------------------- landmarks
+const landmarks: Landmark[] = [
+  { id: "humeralHead", label: "Right humeral head", short: "Hum head", color: "#e4572e", position: HUMERAL_HEAD },
+  { id: "glenoid", label: "Right glenoid", short: "Glenoid", color: "#3a7bd5", position: GLENOID },
+  { id: "acromion", label: "Right acromion", short: "Acromion", color: "#d9a400", position: ACROMION },
+  { id: "acJoint", label: "Right AC joint", short: "AC", color: "#8e5cc2", position: AC_JOINT, labelSide: "above" },
+  { id: "coracoid", label: "Right coracoid process", short: "Coracoid", color: "#17a589", position: CORACOID },
+  { id: "scJoint", label: "Right SC joint", short: "SC", color: "#a0673a", position: SC_JOINT },
+  { id: "infAngle", label: "Right inferior angle of scapula", short: "Inf angle", color: "#d16ba5", position: INF_ANGLE, labelSide: "below" },
+];
+
+export const shoulder: BodyPart = {
+  id: "shoulder",
+  name: "Shoulder girdle (right)",
+  primitives,
+  landmarks,
+  measurements: [],
+  rayLandmarks: ["humeralHead", "glenoid", "acromion"],
+  presets: [
+    { id: "AP", name: "AP", yaw: 0, description: "Posterior shoulder against the IR" },
+    { id: "AP_INT", name: "AP internal", yaw: -40, description: "Arm internally rotated, lesser tuberosity in profile" },
+    { id: "AP_EXT", name: "AP external", yaw: 35, description: "Arm externally rotated, greater tuberosity in profile" },
+  ],
+  // 43 x 35 cm turned landscape. This is the shoulder GIRDLE, not an AP
+  // shoulder joint: the field has to reach the SC joint medially and the
+  // inferior angle of the scapula inferiorly, which is about 25 cm of anatomy
+  // across. A 24 x 30 shoulder field is the realistic one for the joint alone,
+  // and measured, it puts the SC joint and the inferior angle off the receptor
+  // entirely - the two landmarks the brief asks for by name.
+  ir: { widthCm: 43, heightCm: 35 },
+  // 40" SID, 4 cm gap: an erect AP shoulder against an upright Bucky.
+  defaults: { presetId: "AP", sidCm: 40 * 2.54, gapCm: 4 },
+};

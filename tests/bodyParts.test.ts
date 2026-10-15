@@ -142,3 +142,28 @@ describe.each(ENTRIES)("body part: %s", (key, entry) => {
     }
   });
 });
+
+/**
+ * The extremity parts model ONE side - the patient's RIGHT - with no mirror
+ * flag and no left variant. That is a decision, not an accident, so it is
+ * asserted: every label has to say which side it is, because an unlabelled
+ * extremity landmark is an invitation to read it as either.
+ */
+describe.each(["shoulder", "elbow", "hand"].filter((id) => id in bodyParts))(
+  "single-sided part: %s",
+  (id) => {
+    const b = bodyParts[id].body;
+
+    it("names the right side in its own name and in every landmark label", () => {
+      expect(b.name.toLowerCase()).toContain("right");
+      for (const l of b.landmarks) expect(l.label, `${id} ${l.id}`).toMatch(/^Right\b/);
+    });
+
+    it("models no left-side landmark at all", () => {
+      // A stray +x landmark would not be wrong by itself - for a right limb
+      // +x is MEDIAL - so what is checked is the label, not the coordinate:
+      // nothing may claim to be on the patient's left.
+      for (const l of b.landmarks) expect(l.label, `${id} ${l.id}`).not.toMatch(/\bLeft\b/);
+    });
+  },
+);
