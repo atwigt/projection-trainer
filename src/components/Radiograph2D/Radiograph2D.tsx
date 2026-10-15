@@ -269,7 +269,7 @@ export function Radiograph2D() {
             about that edge (see `namesPatientSides` in data/types.ts); the
             decision is the part's, so all the renderer does is not draw an
             empty label. */}
-        <g fontWeight={700} fontSize={2.2} fontFamily="Helvetica, Arial, sans-serif">
+        <g className="orientation-markers" fontWeight={700} fontSize={2.2} fontFamily="Helvetica, Arial, sans-serif">
           {img.markers.left && (
             <text x={-W / 2 + 1.2} y={-H / 2 + 3} fill="#f5f5f5">
               {img.markers.left}
