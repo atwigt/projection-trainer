@@ -20,6 +20,12 @@ export function LearningPanel() {
           Predict the result, then watch the patient move. Every answer comes from projecting the 3D model,
           not from a lookup table.
         </p>
+        {scenarios.length === 0 && (
+          <p className="muted">
+            No scenarios for this part yet. Switch to Explore to position it and watch the
+            image, or pick another body part.
+          </p>
+        )}
         <ol className="scenario-list">
           {scenarios.map((s) => (
             <li key={s.id}>

@@ -3,8 +3,26 @@ import { Measurements } from "./components/Controls/Measurements";
 import { LearningPanel } from "./components/Learning/LearningPanel";
 import { Radiograph2D } from "./components/Radiograph2D/Radiograph2D";
 import { Scene3D } from "./components/Scene3D/Scene3D";
-import { body, useStore } from "./state/store";
+import { bodyParts } from "./data/bodyParts";
+import { useStore } from "./state/store";
 import { useImage } from "./state/useImage";
+
+function BodyPartPicker() {
+  const bodyId = useStore((s) => s.bodyId);
+  const setBody = useStore((s) => s.setBody);
+  return (
+    <label className="body-picker">
+      <span className="muted">Body part</span>
+      <select value={bodyId} onChange={(e) => setBody(e.target.value)}>
+        {Object.entries(bodyParts).map(([id, entry]) => (
+          <option key={id} value={id}>
+            {entry.body.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 function PositionBadge() {
   const img = useImage();
@@ -20,7 +38,6 @@ function PositionBadge() {
 export default function App() {
   const mode = useStore((s) => s.mode);
   const setMode = useStore((s) => s.setMode);
-  const bodyId = useStore((s) => s.bodyId);
 
   return (
     <div className="app">
@@ -29,8 +46,9 @@ export default function App() {
           <span className="logo" aria-hidden>
             ◐
           </span>
-          Projection Trainer <span className="muted">· {body(bodyId).name}</span>
+          Projection Trainer
         </div>
+        <BodyPartPicker />
         <PositionBadge />
         <nav className="segmented mode" aria-label="Mode">
           <button className={mode === "explore" ? "active" : ""} onClick={() => setMode("explore")}>

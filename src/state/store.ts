@@ -30,6 +30,7 @@ interface AppState {
   /** Camera preset for the 3D view; the key bumps on every request. */
   camera: { view: CameraView; key: number };
 
+  setBody: (id: string) => void;
   setPos: (p: Partial<PositioningState>) => void;
   applyPreset: (presetId: string) => void;
   resetPositioning: () => void;
@@ -121,6 +122,20 @@ export const useStore = create<AppState>((set, get) => {
     session: null,
     camera: { view: "overview", key: 0 },
 
+    setBody: (id) => {
+      if (!bodyParts[id] || id === get().bodyId) return;
+      // Everything downstream is keyed to the part: the positioning, the
+      // ghost, the scenario and its focus all describe landmarks and presets
+      // that may not exist on the new one. Reset rather than carry them over.
+      stopAnimation();
+      set({
+        bodyId: id,
+        pos: defaultPos(body(id)),
+        reference: null,
+        session: null,
+        focus: null,
+      });
+    },
     setPos: (p) => {
       if (get().session?.phase === "animating") return;
       set((s) => ({ pos: { ...s.pos, ...p } }));

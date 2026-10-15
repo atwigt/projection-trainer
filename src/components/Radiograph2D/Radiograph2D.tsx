@@ -248,7 +248,7 @@ export function Radiograph2D() {
           )}
         </g>
 
-        {measure && (
+        {measure && measureLines.length > 0 && (
           <g fontSize={0.95}>
             <rect x={-W / 2 + 0.6} y={H / 2 - 1.2 - 1.4 * measureLines.length} width={24} height={1.4 * measureLines.length + 0.5} rx={0.3} fill="#000" fillOpacity={0.55} />
             {measureLines.map((m, i) => (

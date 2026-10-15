@@ -17,12 +17,20 @@ export function Measurements() {
   const img = useImage();
   const b = body(bodyId);
 
-  const verdict = img.position.isLateral
-    ? "SC-joint symmetry is judged on AP/PA (and oblique) images, not laterals."
-    : symmetryVerdict(img.measurements, SC_PAIR, SYMMETRY_TOL);
+  // The SC-joint verdict is a chest criterion and says so about the chest's
+  // own measurements. A part that does not define that pair gets no verdict -
+  // without this check a hand was told that "SC-joint symmetry is judged on
+  // AP/PA images, not laterals", which is true and has nothing to do with it.
+  const hasScPair = !!img.measurements[SC_PAIR.right] && !!img.measurements[SC_PAIR.left];
+  const verdict = !hasScPair
+    ? null
+    : img.position.isLateral
+      ? "SC-joint symmetry is judged on AP/PA (and oblique) images, not laterals."
+      : symmetryVerdict(img.measurements, SC_PAIR, SYMMETRY_TOL);
 
   return (
     <Card title="Measurements">
+      {b.measurements.length > 0 && (
       <table className="measure">
         <tbody>
           {b.measurements.map((m) => {
@@ -42,6 +50,7 @@ export function Measurements() {
           })}
         </tbody>
       </table>
+      )}
       {verdict && <p className="verdict">{verdict}</p>}
       <details className="legend">
         <summary>Landmarks: OID & magnification</summary>
