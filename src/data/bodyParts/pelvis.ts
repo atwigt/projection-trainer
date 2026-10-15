@@ -1,0 +1,187 @@
+/**
+ * Simplified adult pelvis built from geometric primitives (no external anatomy
+ * models). Coordinates in cm; see ../types.ts for the axes.
+ *
+ * LOCAL FRAME. This part keeps the body convention unchanged, because the
+ * pelvis is part of the trunk and its long axis is the patient's:
+ *   +x = patient's LEFT, +y = SUPERIOR, +z = ANTERIOR.
+ * ORIGIN = the AP pelvis centring point: on the midsagittal plane, midway
+ * between the ASIS and the superior border of the symphysis pubis. So yaw,
+ * tilt and the lordotic angle mean exactly what they mean for the chest, and
+ * a yaw of 0 is an AP with the posterior pelvis against the receptor.
+ *
+ * Proportions are approximate and chosen for teaching, not measured from a
+ * specific atlas. Landmarks are the basic set only; the brief is explicit that
+ * they will be refined later, so a short honest list beats a long invented one.
+ */
+import type { Vec3 } from "../../geometry/vec";
+import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
+
+const BONE = "#ddd5c4";
+const BONE_DARK = "#c9bfaa";
+
+/** Mirrors a point across the midsagittal plane. +1 = patient's left. */
+const mirror = (p: Vec3, side: 1 | -1): Vec3 => [p[0] * side, p[1], p[2]];
+
+/** Right-side landmark positions, as the patient's LEFT (+x); mirrored for the right. */
+const L = {
+  iliacCrest: [13.0, 11.0, -0.5] as Vec3,
+  asis: [12.0, 6.0, 4.5] as Vec3,
+  femoralHead: [8.5, -2.0, 0.5] as Vec3,
+  trochanter: [16.0, -4.5, -1.0] as Vec3,
+};
+const SYMPHYSIS: Vec3 = [0, -6.0, 3.5];
+
+function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
+  const pts: Vec3[] = [];
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      for (const sz of [-1, 1]) pts.push([cx + (sx * w) / 2, cy + (sy * h) / 2, cz + (sz * d) / 2]);
+  return pts;
+}
+
+// ------------------------------------------------------------- innominate
+/**
+ * One hip bone as a single convex hull: iliac wing above, acetabulum and the
+ * pubic/ischial ring below. Convex is a real simplification - the obturator
+ * foramen cannot be a hole in a convex solid - but it keeps the outline and
+ * the landmark positions honest, which is what the projection is teaching.
+ */
+const innominate = (side: 1 | -1): HullPrimitive => ({
+  id: `innominate${side < 0 ? "R" : "L"}`,
+  name: `${side < 0 ? "Right" : "Left"} hip bone`,
+  kind: "hull",
+  layer: "bone",
+  color: BONE,
+  points: (
+    [
+      [13.0, 11.0, -0.5], // iliac crest, highest point
+      [12.0, 6.0, 4.5], // ASIS
+      [6.5, 10.5, -4.5], // crest, posterior end near the SI joint
+      [3.5, 3.0, -5.0], // posterior, at the sacrum
+      [14.5, 4.0, 0.0], // crest, lateral flare
+      [10.5, -1.5, 1.5], // acetabular roof
+      [6.5, -3.0, 2.0], // superior pubic ramus, medial
+      [1.2, -6.0, 3.5], // pubis at the symphysis
+      [1.2, -8.5, 2.0], // inferior pubic ramus
+      [5.5, -9.0, -1.5], // ischial tuberosity
+      [9.0, -4.0, -3.0], // ischial body, posterior
+    ] as Vec3[]
+  ).map((p) => mirror(p, side)),
+});
+
+// ------------------------------------------------------------- sacrum
+const sacrum: HullPrimitive = {
+  id: "sacrum",
+  name: "Sacrum & coccyx",
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  points: [
+    ...box(0, 8.0, -4.0, 5.0, 1.5, 2.6), // S1 promontory
+    ...box(0, 2.0, -5.0, 4.2, 1.5, 2.2),
+    ...box(0, -3.5, -4.0, 2.2, 1.5, 1.8), // coccyx
+  ],
+};
+
+// ------------------------------------------------------------- femora
+/** Proximal femur: head, neck and the greater trochanter, as one hull. */
+const proximalFemur = (side: 1 | -1): HullPrimitive => ({
+  id: `femur${side < 0 ? "R" : "L"}`,
+  name: `${side < 0 ? "Right" : "Left"} proximal femur`,
+  kind: "hull",
+  layer: "bone",
+  color: BONE,
+  points: (
+    [
+      ...box(8.5, -2.0, 0.5, 4.4, 4.4, 4.4), // head
+      ...box(12.5, -4.0, 0.0, 3.0, 2.6, 3.0), // neck
+      ...box(16.0, -4.5, -1.0, 3.6, 5.0, 3.6), // greater trochanter
+      ...box(14.0, -12.0, -0.5, 3.4, 6.0, 3.4), // shaft, upper third
+    ] as Vec3[]
+  ).map((p) => mirror(p, side)),
+});
+
+// ------------------------------------------------------------- soft tissue
+const softTissue: EllipsoidPrimitive = {
+  id: "pelvicSoft",
+  name: "Soft tissue (pelvis)",
+  kind: "ellipsoid",
+  layer: "soft",
+  color: "#c8b7a6",
+  opacity: 0.1,
+  center: [0, 0, 0],
+  radii: [20, 15, 11],
+};
+
+/** Bladder, only so the image is not pure bone on soft tissue. */
+const bladder: EllipsoidPrimitive = {
+  id: "bladder",
+  name: "Bladder",
+  kind: "ellipsoid",
+  layer: "organ",
+  color: "#8d9db6",
+  opacity: 0.4,
+  density: 0.5,
+  center: [0, -3.0, 3.0],
+  radii: [4.5, 3.5, 3.0],
+};
+
+const primitives: Primitive[] = [
+  softTissue,
+  bladder,
+  sacrum,
+  innominate(-1),
+  innominate(1),
+  proximalFemur(-1),
+  proximalFemur(1),
+];
+
+// ------------------------------------------------------------- landmarks
+const sided = (
+  id: string,
+  label: string,
+  short: string,
+  color: string,
+  p: Vec3,
+): Landmark[] =>
+  ([-1, 1] as const).map((side) => ({
+    id: `${side < 0 ? "r" : "l"}${id}`,
+    label: `${side < 0 ? "Right" : "Left"} ${label}`,
+    short: `${side < 0 ? "R" : "L"} ${short}`,
+    color,
+    position: mirror(p, side),
+  }));
+
+const landmarks: Landmark[] = [
+  ...sided("IliacCrest", "iliac crest", "crest", "#e4572e", L.iliacCrest),
+  ...sided("ASIS", "ASIS", "ASIS", "#d9a400", L.asis),
+  ...sided("FemHead", "femoral head", "fem head", "#3a7bd5", L.femoralHead),
+  ...sided("Trochanter", "greater trochanter", "GT", "#a0673a", L.trochanter),
+  {
+    id: "symphysis",
+    label: "Symphysis pubis",
+    short: "Symph",
+    color: "#17a589",
+    position: SYMPHYSIS,
+    labelSide: "below",
+  },
+];
+
+export const pelvis: BodyPart = {
+  id: "pelvis",
+  name: "Pelvis",
+  primitives,
+  landmarks,
+  measurements: [],
+  rayLandmarks: ["rFemHead", "lFemHead", "symphysis"],
+  presets: [
+    { id: "AP", name: "AP", yaw: 0, description: "Supine, posterior pelvis against the IR" },
+  ],
+  // 35 x 43 cm receptor turned landscape: an AP pelvis is taken crosswise so
+  // both iliac crests and both proximal femora fit on one image.
+  ir: { widthCm: 43, heightCm: 35 },
+  // 40" SID and a 5 cm gap: the table-top-plus-grid distance for a supine
+  // pelvis on a Bucky, which is what a department actually uses here.
+  defaults: { presetId: "AP", sidCm: 40 * 2.54, gapCm: 5 },
+};

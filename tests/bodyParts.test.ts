@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import { bodyParts, defaultBodyPartId } from "../src/data/bodyParts";
+import type { BodyPart, PositioningState } from "../src/data/types";
+import { computeImage, yawOf } from "../src/geometry/image";
+
+/**
+ * Table-driven over the registry, so a new body part is covered by everything
+ * below the moment it is registered and nobody has to remember to add it.
+ *
+ * What these pin is the class of defect a student cannot detect: a part whose
+ * named right-side landmark projects onto the left of the image. Everything
+ * else here is the premise that makes that check meaningful - that the presets
+ * resolve, the defaults are reachable, the ids are unique and the anatomy is
+ * actually on the receptor.
+ */
+const ENTRIES = Object.entries(bodyParts);
+
+const stateFor = (b: BodyPart, presetId: string): PositioningState => ({
+  presetId,
+  yawOffset: 0,
+  lordotic: 0,
+  tilt: 0,
+  crAngle: 0,
+  sidCm: b.defaults.sidCm,
+  gapCm: b.defaults.gapCm,
+  beam: "divergent",
+});
+
+describe("body-part registry", () => {
+  it("registers every part file, so a new one cannot be written and forgotten", () => {
+    // The file set comes from Vite's glob rather than a list anyone maintains.
+    const files = Object.keys(
+      import.meta.glob("../src/data/bodyParts/*.ts", { eager: true }),
+    )
+      .map((p) => p.split("/").pop()!.replace(/\.ts$/, ""))
+      .filter((n) => n !== "index");
+    expect(files.length).toBeGreaterThan(0); // premise: the glob found something
+    for (const f of files) expect(Object.keys(bodyParts), `${f}.ts is not registered`).toContain(f);
+  });
+
+  it("keys the registry by each part's own id", () => {
+    for (const [key, entry] of ENTRIES) expect(entry.body.id, key).toBe(key);
+  });
+
+  it("has a default part that exists", () => {
+    expect(Object.keys(bodyParts)).toContain(defaultBodyPartId);
+  });
+});
+
+describe.each(ENTRIES)("body part: %s", (key, entry) => {
+  const b = entry.body;
+
+  it("has a usable name and at least one preset", () => {
+    expect(b.name.length).toBeGreaterThan(0);
+    expect(b.presets.length).toBeGreaterThan(0);
+  });
+
+  it("has unique landmark and primitive ids", () => {
+    const lm = b.landmarks.map((l) => l.id);
+    expect(new Set(lm).size, `${key} landmark ids`).toBe(lm.length);
+    const pr = b.primitives.map((p) => p.id);
+    expect(new Set(pr).size, `${key} primitive ids`).toBe(pr.length);
+    const ps = b.presets.map((p) => p.id);
+    expect(new Set(ps).size, `${key} preset ids`).toBe(ps.length);
+  });
+
+  it("only refers to landmarks it actually has", () => {
+    const ids = new Set(b.landmarks.map((l) => l.id));
+    for (const r of b.rayLandmarks) expect(ids, `${key} rayLandmark`).toContain(r);
+    for (const m of b.measurements) {
+      expect(ids, `${key} measurement point`).toContain(m.point);
+      for (const l of m.line) expect(ids, `${key} measurement line`).toContain(l);
+    }
+  });
+
+  it("has defaults that resolve and are physically sane", () => {
+    expect(b.presets.map((p) => p.id)).toContain(b.defaults.presetId);
+    // 30-80 inches is the range the SID slider offers; a default outside it
+    // would snap on first drag.
+    expect(b.defaults.sidCm).toBeGreaterThanOrEqual(30 * 2.54);
+    expect(b.defaults.sidCm).toBeLessThanOrEqual(80 * 2.54);
+    expect(b.defaults.gapCm).toBeGreaterThanOrEqual(0);
+    expect(b.defaults.gapCm).toBeLessThanOrEqual(30);
+    expect(b.ir.widthCm).toBeGreaterThan(0);
+    expect(b.ir.heightCm).toBeGreaterThan(0);
+  });
+
+  it("projects at every preset without a degenerate beam", () => {
+    for (const p of b.presets) {
+      const img = computeImage(b, stateFor(b, p.id));
+      expect(yawOf(b, stateFor(b, p.id)), `${key}/${p.id}`).toBe(p.yaw);
+      expect(img.geometryCheck.inverted, `${key}/${p.id} inverted`).toBe(false);
+      expect(img.geometryCheck.extreme, `${key}/${p.id} extreme`).toBe(false);
+      expect(img.shapes.length, `${key}/${p.id} shapes`).toBe(b.primitives.length);
+      for (const l of b.landmarks)
+        expect(Number.isFinite(img.landmarks[l.id].display[0]), `${key}/${p.id} ${l.id}`).toBe(true);
+    }
+  });
+
+  it("puts its anatomy on the receptor at the default position", () => {
+    const img = computeImage(b, stateFor(b, b.defaults.presetId));
+    const halfW = b.ir.widthCm / 2;
+    const halfH = b.ir.heightCm / 2;
+    const off = b.landmarks.filter((l) => {
+      const d = img.landmarks[l.id].display;
+      return Math.abs(d[0]) > halfW || Math.abs(d[1]) > halfH;
+    });
+    expect(off.map((l) => l.id), `${key}: landmarks off the receptor`).toEqual([]);
+  });
+
+  it("projects every named side onto the correct side of the image", () => {
+    // THE defect this file exists for. data/types.ts defines +x as the
+    // patient's LEFT and the display puts the patient's right on the viewer's
+    // left, so a landmark at -x must land at display x < 0 and the R marker
+    // must be the edge it lands nearest. A part that gets this wrong teaches a
+    // student to read the wrong side of a patient.
+    //
+    // Checked only at a SQUARE AP or PA, where the claim is exact: at yaw 0
+    // world x is body x, at yaw 180 it is negated and the mirror negates it
+    // back, so display x is body x times a positive magnification either way.
+    // It is deliberately NOT checked on obliques, because there a landmark
+    // genuinely can cross the image centre - an anterior structure near the
+    // midline swings across it, which is the same real crossing the SC-joint
+    // readout had to be signed for. Asserting it there would pin a defect.
+    const square = b.presets.filter((p) => {
+      const y = ((p.yaw % 360) + 360) % 360;
+      return y === 0 || y === 180;
+    });
+    expect(square.length, `${key} has no square AP/PA preset to check sides at`).toBeGreaterThan(0);
+    for (const p of square) {
+      const img = computeImage(b, stateFor(b, p.id));
+      expect(img.position.isLateral, `${key}/${p.id}`).toBe(false);
+      expect(img.markers.left, `${key}/${p.id}`).toBe("R");
+      for (const l of b.landmarks) {
+        if (Math.abs(l.position[0]) < 0.5) continue; // midline: no side to get wrong
+        const side = l.position[0] > 0 ? "L" : "R";
+        const onViewerRight = img.landmarks[l.id].display[0] > 0;
+        expect(onViewerRight, `${key}/${p.id} ${l.id} (body x ${l.position[0]}, patient's ${side})`).toBe(
+          side === "L",
+        );
+      }
+    }
+  });
+});
