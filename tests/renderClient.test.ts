@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Measurements } from "../src/components/Controls/Measurements";
 import { Radiograph2D } from "../src/components/Radiograph2D/Radiograph2D";
+import { bodyParts } from "../src/data/bodyParts";
 import type { PositioningState } from "../src/data/types";
 import { useStore } from "../src/state/store";
 
@@ -133,36 +134,113 @@ describe("a crossed landmark reads as crossed, in both places", () => {
   });
 });
 
-describe("a limb part puts no left or right on its image", () => {
-  /**
-   * `namesPatientSides` asserted where a student meets it. bodyParts.test.ts
-   * sweeps the computed markers over the reachable states; what it cannot see
-   * is whether the renderer draws them, and a `null` marker rendered as an
-   * empty <text> would pass there and show nothing here either - so the chest
-   * case below is what makes this a real check rather than an absence.
-   */
+/**
+ * `namesPatientSides`, asserted where a student meets it and against a policy
+ * this file STATES rather than one it reads off the part under test.
+ *
+ * bodyParts.test.ts sweeps the same rule over far more states, but its
+ * expected value IS `b.namesPatientSides`, so what it proves is that the image
+ * agrees with the declaration - never that the declaration is the one we want.
+ * Measured at 4d844ba rather than argued: flipping ONLY the elbow to true, or
+ * ONLY the shoulder to false, left all 164 tests green. That is a limb free to
+ * claim a side it has not got, and the shoulder free to stop claiming the side
+ * it keeps.
+ *
+ * So the expectation lives in the table below and the actual comes out of a
+ * rendered DOM. Two things that buys over a policy assertion comparing the
+ * flag to a literal:
+ *
+ *  - it fails when the DECLARATION is wrong and when the renderer stops
+ *    honouring a correct one. A flag-to-literal check can only see the first,
+ *    and a `null` marker drawn as an empty <text> would satisfy it while
+ *    showing a student nothing.
+ *  - both directions sit in the same block, so each half is the other's
+ *    control. The naming parts are why the non-naming ones are not satisfied
+ *    by a renderer that draws no markers at all; the non-naming parts are why
+ *    the naming ones are not satisfied by a renderer that draws R and L
+ *    unconditionally.
+ *
+ * The table covers the whole registry and the first test pins that it does.
+ * That is the part that outlives this round: it is how the elbow and the
+ * shoulder came to be unguarded - cases were written for the two parts in
+ * hand at the time - and a sixth part cannot now arrive without one.
+ */
+const SIDE_POLICY: Record<
+  string,
+  { namesSides: boolean; square: string; lateral?: Partial<PositioningState> }
+> = {
+  chest: { namesSides: true, square: "PA", lateral: { presetId: "LLAT" } },
+  // No lateral row for the pelvis, and that is a fact about the sliders, not
+  // an omission: its only preset is AP and the rotation slider stops at 60
+  // degrees, 10 short of the 70 the display calls a lateral. Measured - AP at
+  // yawOffset -60 still reports isLateral false.
+  pelvis: { namesSides: true, square: "AP" },
+  // Reached with the slider rather than with a preset. The shoulder has no
+  // lateral preset either, but AP internal (yaw -40) at -60 is yaw -100, and
+  // that is a lateral.
+  shoulder: { namesSides: true, square: "AP", lateral: { presetId: "AP_INT", yawOffset: -60 } },
+  elbow: { namesSides: false, square: "AP", lateral: { presetId: "LAT" } },
+  hand: { namesSides: false, square: "PA", lateral: { presetId: "LAT" } },
+};
+
+describe("which parts put a left and a right on the image", () => {
   const edgeMarkers = () =>
     [...host.querySelectorAll(".orientation-markers text")].map((n) => (n.textContent ?? "").trim());
+  /** The lead marker is the only boxed thing in that group. */
+  const leadBoxes = () => host.querySelectorAll(".orientation-markers rect").length;
+  const caption = () => (host.querySelector(".radiograph-caption")?.textContent ?? "").trim();
 
-  it("draws no R or L anywhere on a PA hand", () => {
-    const t = show(Radiograph2D, { presetId: "PA" }, "hand");
-    expect(edgeMarkers()).toEqual([]);
-    expect(t).toContain("Viewed from the front");
-    expect(t).not.toContain("patient's right on viewer's left");
+  it("has a case for every registered part, and every case names a preset that exists", () => {
+    // The premise the rest of the block rests on. Without it a part added
+    // tomorrow gets no independent statement of whether it may name sides,
+    // and the sweep in bodyParts.test.ts goes on agreeing with whatever that
+    // part happens to declare.
+    expect(Object.keys(SIDE_POLICY).sort()).toEqual(Object.keys(bodyParts).sort());
+    // A preset id that stopped existing would not fail: yawOf() falls back to
+    // presets[0], so the case would quietly start testing a different view.
+    for (const [id, c] of Object.entries(SIDE_POLICY)) {
+      const ids = bodyParts[id].body.presets.map((p) => p.id);
+      expect(ids, `${id}: square preset`).toContain(c.square);
+      if (c.lateral?.presetId) expect(ids, `${id}: lateral preset`).toContain(c.lateral.presetId);
+    }
   });
 
-  it("draws no lead marker on a lateral hand, where it used to draw an L", () => {
-    show(Radiograph2D, { presetId: "LAT" }, "hand");
-    // A and P are anterior and posterior and belong on any part's lateral.
-    expect(edgeMarkers().filter((x) => x === "R" || x === "L")).toEqual([]);
-    expect(edgeMarkers().sort()).toEqual(["A", "P"]);
-  });
+  describe.each(Object.entries(SIDE_POLICY))("%s", (id, c) => {
+    it(`${c.namesSides ? "draws R and L" : "draws no R or L"} on a square AP/PA`, () => {
+      show(Radiograph2D, { presetId: c.square }, id);
+      if (c.namesSides) {
+        expect(edgeMarkers().sort()).toEqual(["L", "R"]);
+        expect(caption()).toContain("patient's right on viewer's left");
+      } else {
+        expect(edgeMarkers()).toEqual([]);
+        expect(caption()).toBe("Viewed from the front, as in anatomical position");
+      }
+    });
 
-  it("still draws R and L on the chest", () => {
-    // The control. Without it the two above pass on a renderer that draws no
-    // markers at all.
-    const t = show(Radiograph2D, { presetId: "PA" }, "chest");
-    expect(edgeMarkers().sort()).toEqual(["L", "R"]);
-    expect(t).toContain("patient's right on viewer's left");
+    if (!c.lateral) return;
+
+    it(`${c.namesSides ? "draws a lead marker" : "draws no lead marker"} on a lateral`, () => {
+      // Where the defect that produced this flag actually lived: before it,
+      // the hand and the elbow printed a boxed lead "L" over a model of the
+      // patient's RIGHT limb, on every reachable lateral state.
+      show(Radiograph2D, c.lateral!, id);
+      // A and P are anterior and posterior, so every part's lateral has them.
+      // Their presence is also the premise that this state IS a lateral: on
+      // anything else the edges are R and L, or nothing.
+      expect(edgeMarkers().filter((m) => m === "A" || m === "P").sort()).toEqual(["A", "P"]);
+      const sideClaims = edgeMarkers().filter((m) => m === "R" || m === "L");
+      if (c.namesSides) {
+        // WHICH letter is the side against the IR is not asserted here;
+        // projection.test.ts derives that from the pose for LLAT and RLAT.
+        // What is asserted is that a patient-side claim is made at all.
+        expect(sideClaims.length, "one lead marker").toBe(1);
+        expect(leadBoxes(), "drawn boxed, the way a lead marker is").toBe(1);
+        expect(caption()).toMatch(/(left|right) side against IR$/);
+      } else {
+        expect(sideClaims).toEqual([]);
+        expect(leadBoxes()).toBe(0);
+        expect(caption()).toBe("Lateral: viewed from the tube side");
+      }
+    });
   });
 });
