@@ -68,25 +68,53 @@ function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   );
 }
 
+/**
+ * Landmark label size, image cm, for a receptor whose short side is `shortCm`.
+ *
+ * The SVG viewBox is the receptor, so a size written in image cm is a FRACTION
+ * of the receptor and not a size on screen: 1.0 cm of text on an 18 cm hand
+ * film renders about twice as large, relative to the image, as the same 1.0 cm
+ * on the 35 cm chest film. That is why five `1st MCP` labels could not be made
+ * to fit across a hand whatever was done with their positions - they were
+ * being drawn at roughly double scale.
+ *
+ * Tying the size to the receptor's short side keeps a label the same size on
+ * screen whatever part is selected. The reference is 35 cm, which is the short
+ * side of every trunk receptor in the app - 35 x 43 for the chest and 43 x 35
+ * for the pelvis and shoulder - so all three come out at exactly 1.0 and are
+ * unchanged by construction. The 18 x 24 small-bone receptor used by the elbow
+ * and the hand is the only one that moves.
+ */
+const TRUNK_RECEPTOR_SHORT_CM = 35;
+const labelFontCm = (shortCm: number) => Math.min(shortCm, TRUNK_RECEPTOR_SHORT_CM) / TRUNK_RECEPTOR_SHORT_CM;
+
 function LandmarkDot({
   lm,
   img,
   dim,
   showLabel,
+  fontCm,
 }: {
   lm: Landmark;
   img: ImageResult;
   dim: boolean;
   showLabel: boolean;
+  fontCm: number;
 }) {
   const p = img.landmarks[lm.id].display;
   const r = lm.hidden ? 0.22 : 0.45;
   const side = lm.labelSide ?? (p[0] < 0 ? "left" : "right");
+  // Extra distance from the point, in whichever direction `side` chose. Used
+  // to put a row of labels that are wider than their spacing onto two rows.
+  const e = lm.labelDy ?? 0;
+  // The gaps between a point and its text scale with the text, so a smaller
+  // receptor gets a proportionally smaller gap rather than a label adrift.
+  const g = fontCm;
   const [dx, dy, anchor] =
-    side === "left" ? [-0.8, 0.35, "end"]
-    : side === "right" ? [0.8, 0.35, "start"]
-    : side === "above" ? [0, -0.9, "middle"]
-    : [0, 1.6, "middle"];
+    side === "left" ? [-0.8 * g - e, 0.35 * g, "end"]
+    : side === "right" ? [0.8 * g + e, 0.35 * g, "start"]
+    : side === "above" ? [0, -0.9 * g - e, "middle"]
+    : [0, 1.6 * g + e, "middle"];
   return (
     <g opacity={dim ? 0.3 : 1}>
       <circle cx={p[0]} cy={-p[1]} r={r} fill={lm.color} stroke="#fff" strokeWidth={lm.hidden ? 0.05 : 0.1} />
@@ -94,11 +122,11 @@ function LandmarkDot({
         <text
           x={p[0] + dx}
           y={-p[1] + dy}
-          fontSize={1.0}
+          fontSize={fontCm}
           textAnchor={anchor}
           fill={lm.color}
           stroke="#000"
-          strokeWidth={0.25}
+          strokeWidth={0.25 * fontCm}
           paintOrder="stroke"
           fontWeight={600}
         >
@@ -226,7 +254,14 @@ export function Radiograph2D() {
               })}
 
           {b.landmarks.map((lm) => (
-            <LandmarkDot key={lm.id} lm={lm} img={img} dim={!isFocus(lm.id)} showLabel={showLabels} />
+            <LandmarkDot
+              key={lm.id}
+              lm={lm}
+              img={img}
+              dim={!isFocus(lm.id)}
+              showLabel={showLabels}
+              fontCm={labelFontCm(Math.min(W, H))}
+            />
           ))}
         </g>
 

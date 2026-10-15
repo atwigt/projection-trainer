@@ -61,6 +61,17 @@ export interface Landmark {
   hidden?: boolean;
   /** Where the label sits on the image (default: away from the midline). */
   labelSide?: "left" | "right" | "above" | "below";
+  /**
+   * Extra distance from the point to its label, image cm, in the direction
+   * `labelSide` already chose. Default 0.
+   *
+   * It exists for a row of landmarks too close together for their text: the
+   * five MCP joints sit about 2 cm apart on an 18 cm image and their labels
+   * are about twice that wide, so no single row of them can be read. Lifting
+   * alternate ones puts them on two rows. Measured in a browser rather than
+   * judged by eye - see the overlap check in the shot script.
+   */
+  labelDy?: number;
 }
 
 /**

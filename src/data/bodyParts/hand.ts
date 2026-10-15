@@ -208,6 +208,9 @@ const DIGIT_COLOR: Record<number, string> = {
  *   - the thumb has an IP, not a PIP and a DIP, and is given one rather than a
  *     phantom pair.
  */
+/** How far the even digits' MCP labels are lifted onto a second row, image cm. */
+const MCP_LABEL_LIFT = 1.6;
+
 const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
   const color = DIGIT_COLOR[d.n];
   /**
@@ -234,6 +237,12 @@ const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
     // rather than out to the side: side-placed labels overlapped each other
     // across the middle of the hand and the thumb's ran off the receptor.
     labelSide: "above",
+    // And "1st MCP" is about twice as wide as that 2 cm spacing, so one row of
+    // five cannot be read whatever is done to it - the first build of these
+    // labels put three of them on top of each other. Even digits are lifted
+    // onto a second row. Found by looking and then measured: the overlap check
+    // in the shot script reads the rendered text boxes out of the browser.
+    labelDy: d.n % 2 === 0 ? MCP_LABEL_LIFT : 0,
   });
   const out: Landmark[] = [mk("MCP", "metacarpophalangeal (MCP) joint", "MCP", d.mcp, false)];
   if (d.dip) {
