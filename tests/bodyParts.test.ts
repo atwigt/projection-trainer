@@ -266,21 +266,48 @@ describe("hand: individualised to the digits", () => {
     expect(ids).not.toContain("d1DIP");
   });
 
-  it("orders the digits across the hand the way a right hand is built", () => {
-    // Thumb most lateral (-x), little finger most medial (+x). If this ever
-    // inverts, the image is a left hand wearing right-hand labels, which is
-    // the one mistake on a hand film that matters.
-    const mcpX = DIGITS.map((d) => b.landmarks.find((l) => l.id === `d${d.n}MCP`)!.position[0]);
-    for (let i = 1; i < mcpX.length; i++) expect(mcpX[i]).toBeGreaterThan(mcpX[i - 1]);
-    expect(mcpX[0]).toBeLessThan(0); // thumb is lateral on a right hand
-    expect(mcpX[4]).toBeGreaterThan(0); // little finger is medial
+  /**
+   * REPLACES a by-construction check, it does not follow one.
+   *
+   * Until the part was rolled upright, the thumb's side was a property of the
+   * coordinate table: the table was written in anatomical position, so the
+   * thumb sat at -x and "-x is lateral on a right hand" made the whole claim.
+   * The roll overrode that modelling choice - the thumb is now at +x and x no
+   * longer tracks the patient's left and right on this part at all - so the
+   * old assertion would have been pinning the table rather than the hand. The
+   * question that still matters to a student is where the thumb comes out ON
+   * THE IMAGE, which is here derived through computeImage rather than read off
+   * the data.
+   *
+   * On a PA (yaw 180) the mirror makes display x track body x, so the +x thumb
+   * lands on the viewer's RIGHT. That follows the app's display convention,
+   * which is the chest's: AP and PA are both presented as seen from the front,
+   * and for a hand the front is the palm. It is not a free choice this file
+   * makes - it is what the shared mirror rule produces - so if the convention
+   * for limbs should instead be "as the beam saw it", that is a change to the
+   * mirror and this test is where it would show up.
+   */
+  it("projects the digits across the image in order, thumb to little finger", () => {
+    const img = computeImage(b, stateFor(b, "PA"));
+    expect(img.position.isLateral).toBe(false);
+    const mcpX = DIGITS.map((d) => img.landmarks[`d${d.n}MCP`].display[0]);
+    // Strictly ordered across the image: thumb at one end, little at the other.
+    // If this ever inverts, the image is a left hand wearing right-hand labels,
+    // which is the one mistake on a hand film that matters.
+    for (let i = 1; i < mcpX.length; i++)
+      expect(mcpX[i], `d${DIGITS[i].n} vs d${DIGITS[i - 1].n}`).toBeLessThan(mcpX[i - 1]);
+    expect(mcpX[0], "thumb MCP").toBeGreaterThan(0); // viewer's right
+    expect(mcpX[4], "little-finger MCP").toBeLessThan(0); // viewer's left
   });
 
-  it("puts the digits distal to the carpus", () => {
-    const carpusY = b.landmarks.find((l) => l.id === "carpusCentre")!.position[1];
-    for (const d of DIGITS) {
-      const tip = b.landmarks.find((l) => l.id === `d${d.n}Tip`)!;
-      expect(tip.position[1], `d${d.n} tip`).toBeLessThan(carpusY);
-    }
+  it("points the digits up the page, which is how a hand film is hung", () => {
+    // The roll in hand.ts, asserted on the IMAGE rather than on the table, so
+    // it cannot be satisfied by a table that is upright for some other reason.
+    // Anatomically the digits are INFERIOR to the carpus; what is pinned here
+    // is the hang, and the comment says which.
+    const img = computeImage(b, stateFor(b, "PA"));
+    const carpusY = img.landmarks.carpusCentre.display[1];
+    for (const d of DIGITS)
+      expect(img.landmarks[`d${d.n}Tip`].display[1], `d${d.n} tip`).toBeGreaterThan(carpusY);
   });
 });

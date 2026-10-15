@@ -1,25 +1,36 @@
 /**
  * Simplified RIGHT hand, individualised to the digits. Coordinates in cm.
  *
- * LOCAL FRAME. The axes are the patient's, unchanged, so the display mirror
- * and the R/L markers stay truthful:
- *   +x = patient's LEFT, +y = SUPERIOR, +z = ANTERIOR.
- * The hand is modelled in ANATOMICAL POSITION - arm at the side, palm facing
- * forward. That is what makes every side claim in this file checkable against
- * one convention instead of a per-part one, and it has two consequences worth
- * stating rather than discovering:
- *   - For a RIGHT hand, +x is MEDIAL (ulnar) and -x is LATERAL (radial), so
- *     the thumb is at -x and the little finger at +x.
- *   - The digits point INFERIORLY, down the page, because that is where they
- *     point in anatomical position. A department would lay the hand on the
- *     receptor with the digits away from the patient and hang the image with
- *     them upward. Rotating the part in its own plane to match that is a roll
- *     about the beam axis, and the tilt slider only reaches 30 degrees, so the
- *     image here is the hand as it hangs.
+ * LOCAL FRAME. The axes are still the shared ones -
+ *   +x = patient's LEFT, +y = SUPERIOR, +z = ANTERIOR
+ * - but see HOW THE HAND SITS IN THEM below, because what this part does with
+ * them is different from the trunk parts, and that difference is deliberate.
+ *
  * ORIGIN = the PA hand centring point: the 3rd metacarpophalangeal joint.
- * LONG AXIS = +y, the patient's own; the carpus is at +y and the fingertips
- * at -y, so yaw/tilt/lordotic keep their meaning. Palm against the receptor
- * is a PA, which is yaw 180, exactly as it is for a chest.
+ * LONG AXIS = y. Palm against the receptor is a PA, which is yaw 180, exactly
+ * as it is for a chest.
+ *
+ * HOW THE HAND SITS IN THEM. The anatomy below is written out in ANATOMICAL
+ * POSITION - arm at the side, palm forward, digits hanging INFERIORLY - and
+ * then rolled 180 degrees about the beam axis by `hung()`. That roll is how a
+ * hand film is hung: digits UP the page. It is a roll in the plane of the
+ * image, so it changes nothing about the projection - no magnification, no
+ * foreshortening, no obliquity - it changes only which way up the anatomy is
+ * drawn. The tilt slider reaches 30 degrees, so a student cannot get there
+ * from the anatomical pose by hand, which is why it is baked in.
+ *
+ * TWO CONSEQUENCES, both of which the roll reverses:
+ *   - In the anatomical table the thumb is at -x (for a right hand +x is
+ *     MEDIAL/ulnar and -x is LATERAL/radial). After the roll the thumb is at
+ *     +x and the little finger at -x.
+ *   - After the roll the carpus is at -y and the fingertips at +y.
+ * So in this file's FINAL coordinates, x no longer tracks the patient's left
+ * and right at all. That is why `namesPatientSides` is false here and the
+ * image carries no R/L marker: the claim would be unreadable, not merely
+ * unhelpful. Where the thumb actually lands on the PA image is no longer a
+ * property of this table and is pinned by a test that projects it, in
+ * tests/bodyParts.test.ts - a guarantee that came from a modelling choice dies
+ * the moment the choice is overridden.
  *
  * ONE SIDE ONLY. This is the patient's RIGHT hand and every label says so.
  *
@@ -31,6 +42,15 @@ import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive }
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
+
+/**
+ * The 180-degree roll about the beam axis (+z, anterior) described in the
+ * header: a rotation about z negates x and y and leaves z alone. Every
+ * coordinate in this file goes through it exactly once, so the anatomy stays
+ * readable in anatomical terms and the roll is one auditable line rather than
+ * a page of hand-negated literals.
+ */
+const hung = (p: Vec3): Vec3 => [-p[0], -p[1], p[2]];
 
 function box(c: Vec3, w: number, h: number, d: number): Vec3[] {
   const pts: Vec3[] = [];
@@ -75,7 +95,12 @@ interface Digit {
   tip: Vec3;
 }
 
-const DIGITS: Digit[] = [
+/**
+ * The joint centres AS WRITTEN IN ANATOMICAL POSITION - thumb at -x, digits
+ * hanging at -y. Nothing reads this directly; `DIGITS` below is this table
+ * rolled by `hung()`, and that is what the rest of the file uses.
+ */
+const ANATOMICAL_DIGITS: Digit[] = [
   { n: 1, name: "thumb", base: [-2.6, 3.2, 0.8], mcp: [-4.6, 1.6, 1.2], pip: [-6.0, -0.6, 1.6], dip: null, tip: [-6.8, -2.2, 1.8] },
   { n: 2, name: "index", base: [-1.6, 3.4, 0.0], mcp: [-2.1, -0.2, 0.0], pip: [-2.5, -4.6, 0.0], dip: [-2.7, -7.2, 0.0], tip: [-2.8, -8.7, 0.0] },
   { n: 3, name: "middle", base: [-0.1, 3.5, 0.0], mcp: [0.0, 0.0, 0.0], pip: [0.1, -4.9, 0.0], dip: [0.2, -7.8, 0.0], tip: [0.2, -9.4, 0.0] },
@@ -83,15 +108,29 @@ const DIGITS: Digit[] = [
   { n: 5, name: "little", base: [2.7, 3.2, 0.0], mcp: [3.9, -1.0, 0.0], pip: [4.5, -4.4, 0.0], dip: [4.9, -6.5, 0.0], tip: [5.1, -7.7, 0.0] },
 ];
 
+/** The same five digits, rolled so they hang the way the film is hung. */
+const DIGITS: Digit[] = ANATOMICAL_DIGITS.map((d) => ({
+  ...d,
+  base: hung(d.base),
+  mcp: hung(d.mcp),
+  pip: hung(d.pip),
+  dip: d.dip === null ? null : hung(d.dip),
+  tip: hung(d.tip),
+}));
+
 // ------------------------------------------------------------------ carpus
-/** The carpus as ONE block, per the brief. */
+/**
+ * The carpus as ONE block, per the brief. The box primitives below are
+ * symmetric about their centre, so rolling the centre rolls the whole box;
+ * only the centres pass through `hung()`.
+ */
 const carpus: HullPrimitive = {
   id: "carpus",
   name: "Right carpus",
   kind: "hull",
   layer: "bone",
   color: BONE_DARK,
-  points: box([0.1, 5.4, 0.2], 5.4, 3.4, 2.4),
+  points: box(hung([0.1, 5.4, 0.2]), 5.4, 3.4, 2.4),
 };
 
 /** Distal radius and ulna, so the carpus has something to articulate with. */
@@ -101,7 +140,7 @@ const radius: HullPrimitive = {
   kind: "hull",
   layer: "bone",
   color: BONE,
-  points: box([-1.3, 9.0, 0.2], 2.6, 4.6, 2.2),
+  points: box(hung([-1.3, 9.0, 0.2]), 2.6, 4.6, 2.2),
 };
 const ulna: HullPrimitive = {
   id: "ulna",
@@ -109,7 +148,7 @@ const ulna: HullPrimitive = {
   kind: "hull",
   layer: "bone",
   color: BONE,
-  points: box([1.6, 9.4, 0.0], 1.8, 4.2, 1.8),
+  points: box(hung([1.6, 9.4, 0.0]), 1.8, 4.2, 1.8),
 };
 
 const softTissue: EllipsoidPrimitive = {
@@ -119,7 +158,9 @@ const softTissue: EllipsoidPrimitive = {
   layer: "soft",
   color: "#c8b7a6",
   opacity: 0.12,
-  center: [-0.4, 0.5, 0.2],
+  // An axis-aligned ellipsoid is symmetric in x and y too, so the roll is the
+  // centre again and the radii are untouched.
+  center: hung([-0.4, 0.5, 0.2]),
   radii: [6.4, 9.6, 1.9],
 };
 
@@ -197,7 +238,7 @@ export const hand: BodyPart = {
   primitives,
   landmarks: [
     ...landmarks,
-    { id: "carpusCentre", label: "Right carpus (centre)", short: "Carpus", color: "#a0673a", position: [0.1, 5.4, 0.2], labelSide: "right" },
+    { id: "carpusCentre", label: "Right carpus (centre)", short: "Carpus", color: "#a0673a", position: hung([0.1, 5.4, 0.2]), labelSide: "right" },
   ],
   measurements: [],
   rayLandmarks: ["d3MCP", "d1MCP", "d5MCP"],
