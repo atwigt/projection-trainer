@@ -235,25 +235,98 @@ describe.each(SINGLE_SIDED)("single-sided part: %s", (id) => {
     });
 });
 
+/**
+ * Short labels have to name a structure.
+ *
+ * arne asked outright what `D1` meant - the first phalanx, or the first MCP
+ * joint - and that question IS the defect: the label was a bare number and the
+ * thing it named appeared nowhere on it. The elbow had the same shape of
+ * problem the other way round, a bare `Joint` on a part with three of them.
+ *
+ * Three rules below. Two of them are derived and cannot rot; the middle one is
+ * a BLOCKLIST and is therefore worth exactly its entries - said here rather
+ * than left to read as coverage, because a new bare category word would walk
+ * straight past it. The derived rules are what actually catch drift.
+ */
+const BARE_CATEGORY_WORDS = [
+  "joint", "space", "apex", "tip", "head", "base", "angle",
+  "process", "notch", "shaft", "crest", "body", "line", "border",
+];
+
+describe.each(ENTRIES)("short labels: %s", (key, entry) => {
+  const b = entry.body;
+  const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/i).filter(Boolean);
+
+  it("has a short label on every landmark", () => {
+    // Premise: the two rules below would both pass over an empty set.
+    expect(b.landmarks.length, `${key} has no landmarks`).toBeGreaterThan(0);
+    for (const l of b.landmarks) expect(l.short.trim().length, `${key} ${l.id}`).toBeGreaterThan(0);
+  });
+
+  it("never reduces a short label to a bare number", () => {
+    // Derived, not a list: the content of the short cannot be only digits,
+    // with or without a prefix letter. This is what `D1` failed.
+    for (const l of b.landmarks)
+      expect(l.short, `${key} ${l.id}`).not.toMatch(/^[A-Za-z]?\d+$/);
+  });
+
+  it("never reduces a short label to a bare category word", () => {
+    for (const l of b.landmarks) {
+      const w = words(l.short);
+      expect(
+        w.length === 1 && BARE_CATEGORY_WORDS.includes(w[0]),
+        `${key} ${l.id}: short "${l.short}" is a category, not a structure`,
+      ).toBe(false);
+    }
+  });
+
+  it("never lets one short label be a word-subset of another on the same part", () => {
+    // THE DERIVED AMBIGUITY RULE, and the one that found the chest's "Apex"
+    // sitting beside "R apex" and "L apex". If every word of short A also
+    // appears in short B, then A reads as the unqualified version of B and a
+    // student cannot tell which structure it names.
+    for (const a of b.landmarks)
+      for (const c of b.landmarks) {
+        if (a.id === c.id || a.short === c.short) continue;
+        const wa = words(a.short);
+        const wc = new Set(words(c.short));
+        expect(
+          wa.every((x) => wc.has(x)),
+          `${key}: short "${a.short}" (${a.id}) is a word-subset of "${c.short}" (${c.id})`,
+        ).toBe(false);
+      }
+  });
+});
+
 describe("hand: individualised to the digits", () => {
   const b = bodyParts.hand.body;
   const DIGITS = [
-    { n: 1, name: "thumb", joints: ["MCP", "IP", "Tip"] },
-    { n: 2, name: "index", joints: ["MCP", "PIP", "DIP", "Tip"] },
-    { n: 3, name: "middle", joints: ["MCP", "PIP", "DIP", "Tip"] },
-    { n: 4, name: "ring", joints: ["MCP", "PIP", "DIP", "Tip"] },
-    { n: 5, name: "little", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 1, ordinal: "1st", name: "thumb", joints: ["MCP", "IP", "Tip"] },
+    { n: 2, ordinal: "2nd", name: "index finger", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 3, ordinal: "3rd", name: "middle finger", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 4, ordinal: "4th", name: "ring finger", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 5, ordinal: "5th", name: "little finger", joints: ["MCP", "PIP", "DIP", "Tip"] },
   ];
+  /** Spelled-out term each abbreviation has to appear beside, once. */
+  const TERM: Record<string, string> = {
+    MCP: "metacarpophalangeal (MCP) joint",
+    PIP: "proximal interphalangeal (PIP) joint",
+    DIP: "distal interphalangeal (DIP) joint",
+    IP: "interphalangeal (IP) joint",
+    Tip: "distal tip",
+  };
 
-  it("gives every digit its own landmarks, each labelled with the digit", () => {
+  it("gives every digit its own landmarks, each named by ordinal and by digit", () => {
     for (const d of DIGITS)
       for (const j of d.joints) {
         const lm = b.landmarks.find((l) => l.id === `d${d.n}${j}`);
         expect(lm, `missing d${d.n}${j}`).toBeDefined();
-        // The label has to name the digit: "PIP joint" alone is unreadable on
-        // a hand, where there are four of them.
-        expect(lm!.label).toContain(d.name);
-        expect(lm!.label).toContain(`digit ${d.n}`);
+        // The full label spells the term once, carries the abbreviation, and
+        // ends with the common name so the ordinal is never travelling alone.
+        expect(lm!.label, `d${d.n}${j} label`).toBe(`Right ${d.ordinal} ${TERM[j]}, ${d.name}`);
+        // The short is the ordinal plus the joint. Neither half alone is
+        // enough: "MCP" is one of five, "1st" names no structure.
+        expect(lm!.short, `d${d.n}${j} short`).toBe(`${d.ordinal} ${j === "Tip" ? "tip" : j}`);
       }
     // 5 digits, 19 joint landmarks, plus the carpus.
     expect(b.landmarks.length).toBe(20);

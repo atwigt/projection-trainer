@@ -124,7 +124,9 @@ const landmarks: Landmark[] = [
   { id: "latEpicondyle", label: "Right lateral epicondyle", short: "Lat epi", color: "#e4572e", position: LAT_EPI },
   { id: "olecranon", label: "Right olecranon", short: "Olecranon", color: "#d9a400", position: OLECRANON, labelSide: "above" },
   { id: "radialHead", label: "Right radial head", short: "Rad head", color: "#17a589", position: RADIAL_HEAD },
-  { id: "jointSpace", label: "Right humero-ulnar joint space", short: "Joint", color: "#8e5cc2", position: JOINT_SPACE, labelSide: "below" },
+  // "Joint" said nothing: an elbow has three of them, and this is the one the
+  // AP is centred on. The full label was already correct.
+  { id: "jointSpace", label: "Right humero-ulnar joint space", short: "Humero-ulnar", color: "#8e5cc2", position: JOINT_SPACE, labelSide: "below" },
 ];
 
 export const elbow: BodyPart = {

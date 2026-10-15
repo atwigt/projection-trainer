@@ -83,7 +83,14 @@ function shaft(id: string, name: string, a: Vec3, b: Vec3, t: number, color = BO
  */
 interface Digit {
   n: 1 | 2 | 3 | 4 | 5;
-  /** Common name, used in every label so a digit is never just a number. */
+  /**
+   * Ordinal, used in every label and every short label. arne asked outright
+   * what `D1` meant - the first phalanx or the first MCP joint - so no label
+   * here is ever a bare number: the ordinal always has the structure beside
+   * it, as in "1st MCP" and "1st metacarpophalangeal (MCP) joint".
+   */
+  ordinal: string;
+  /** Common name, so a digit is never only a number. */
   name: string;
   /** Metacarpal base, at the carpus. */
   base: Vec3;
@@ -101,11 +108,11 @@ interface Digit {
  * rolled by `hung()`, and that is what the rest of the file uses.
  */
 const ANATOMICAL_DIGITS: Digit[] = [
-  { n: 1, name: "thumb", base: [-2.6, 3.2, 0.8], mcp: [-4.6, 1.6, 1.2], pip: [-6.0, -0.6, 1.6], dip: null, tip: [-6.8, -2.2, 1.8] },
-  { n: 2, name: "index", base: [-1.6, 3.4, 0.0], mcp: [-2.1, -0.2, 0.0], pip: [-2.5, -4.6, 0.0], dip: [-2.7, -7.2, 0.0], tip: [-2.8, -8.7, 0.0] },
-  { n: 3, name: "middle", base: [-0.1, 3.5, 0.0], mcp: [0.0, 0.0, 0.0], pip: [0.1, -4.9, 0.0], dip: [0.2, -7.8, 0.0], tip: [0.2, -9.4, 0.0] },
-  { n: 4, name: "ring", base: [1.4, 3.4, 0.0], mcp: [2.0, -0.3, 0.0], pip: [2.4, -4.7, 0.0], dip: [2.7, -7.3, 0.0], tip: [2.8, -8.8, 0.0] },
-  { n: 5, name: "little", base: [2.7, 3.2, 0.0], mcp: [3.9, -1.0, 0.0], pip: [4.5, -4.4, 0.0], dip: [4.9, -6.5, 0.0], tip: [5.1, -7.7, 0.0] },
+  { n: 1, ordinal: "1st", name: "thumb", base: [-2.6, 3.2, 0.8], mcp: [-4.6, 1.6, 1.2], pip: [-6.0, -0.6, 1.6], dip: null, tip: [-6.8, -2.2, 1.8] },
+  { n: 2, ordinal: "2nd", name: "index finger", base: [-1.6, 3.4, 0.0], mcp: [-2.1, -0.2, 0.0], pip: [-2.5, -4.6, 0.0], dip: [-2.7, -7.2, 0.0], tip: [-2.8, -8.7, 0.0] },
+  { n: 3, ordinal: "3rd", name: "middle finger", base: [-0.1, 3.5, 0.0], mcp: [0.0, 0.0, 0.0], pip: [0.1, -4.9, 0.0], dip: [0.2, -7.8, 0.0], tip: [0.2, -9.4, 0.0] },
+  { n: 4, ordinal: "4th", name: "ring finger", base: [1.4, 3.4, 0.0], mcp: [2.0, -0.3, 0.0], pip: [2.4, -4.7, 0.0], dip: [2.7, -7.3, 0.0], tip: [2.8, -8.8, 0.0] },
+  { n: 5, ordinal: "5th", name: "little finger", base: [2.7, 3.2, 0.0], mcp: [3.9, -1.0, 0.0], pip: [4.5, -4.4, 0.0], dip: [4.9, -6.5, 0.0], tip: [5.1, -7.7, 0.0] },
 ];
 
 /** The same five digits, rolled so they hang the way the film is hung. */
@@ -165,15 +172,18 @@ const softTissue: EllipsoidPrimitive = {
 };
 
 const bones: Primitive[] = DIGITS.flatMap((d): Primitive[] => {
+  // "Right 2nd metacarpal (index finger)": the ordinal is how the bone is
+  // actually named, and the common name is there so the number is never alone.
+  const of = (bone: string) => `Right ${d.ordinal} ${bone} (${d.name})`;
   const out: Primitive[] = [
-    shaft(`d${d.n}Meta`, `Right ${d.name} metacarpal`, d.base, d.mcp, 1.1),
-    shaft(`d${d.n}Prox`, `Right ${d.name} proximal phalanx`, d.mcp, d.pip, 1.0),
+    shaft(`d${d.n}Meta`, of("metacarpal"), d.base, d.mcp, 1.1),
+    shaft(`d${d.n}Prox`, of("proximal phalanx"), d.mcp, d.pip, 1.0),
   ];
   if (d.dip) {
-    out.push(shaft(`d${d.n}Mid`, `Right ${d.name} middle phalanx`, d.pip, d.dip, 0.85));
-    out.push(shaft(`d${d.n}Dist`, `Right ${d.name} distal phalanx`, d.dip, d.tip, 0.75, BONE_DARK));
+    out.push(shaft(`d${d.n}Mid`, of("middle phalanx"), d.pip, d.dip, 0.85));
+    out.push(shaft(`d${d.n}Dist`, of("distal phalanx"), d.dip, d.tip, 0.75, BONE_DARK));
   } else {
-    out.push(shaft(`d${d.n}Dist`, `Right ${d.name} distal phalanx`, d.pip, d.tip, 0.9, BONE_DARK));
+    out.push(shaft(`d${d.n}Dist`, of("distal phalanx"), d.pip, d.tip, 0.9, BONE_DARK));
   }
   return out;
 });
@@ -190,8 +200,18 @@ const DIGIT_COLOR: Record<number, string> = {
 };
 
 /**
- * One set per digit. Every id carries the digit number and every label names
- * the digit, so "PIP joint" can never be read as belonging to the wrong one.
+ * One set per digit.
+ *
+ * NAMING, and it is the whole point of this block. arne asked what `D1` meant
+ * - the first phalanx or the first MCP joint - which is the defect: the label
+ * was a bare number, and the thing it named was nowhere on it. So:
+ *   - the SHORT is the ordinal plus the joint, "1st MCP", never a bare number
+ *     and never a bare "MCP" among five of them;
+ *   - the FULL label spells the term out once and carries the abbreviation,
+ *     "Right 1st metacarpophalangeal (MCP) joint, thumb", and ends with the
+ *     common name so the number is never travelling alone;
+ *   - the thumb has an IP, not a PIP and a DIP, and is given one rather than a
+ *     phantom pair.
  */
 const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
   const color = DIGIT_COLOR[d.n];
@@ -202,17 +222,16 @@ const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
    */
   const mk = (
     suffix: string,
-    jointLabel: string,
-    short: string,
+    /** Full term as it reads in the label, e.g. "proximal interphalangeal (PIP) joint". */
+    term: string,
+    /** How it reads in the short label, e.g. "PIP". */
+    abbr: string,
     position: Vec3,
     hidden = true,
   ): Landmark => ({
     id: `d${d.n}${suffix}`,
-    label: `Right ${d.name} (digit ${d.n}) ${jointLabel}`,
-    // Only the MCP is shown, and there the digit alone is the information.
-    // The hidden ones keep the joint in their short label in case they are
-    // ever un-hidden, so it never reads as a bare "PIP" among four of them.
-    short: suffix === "MCP" ? `D${d.n}` : `D${d.n} ${short}`,
+    label: `Right ${d.ordinal} ${term}, ${d.name}`,
+    short: `${d.ordinal} ${abbr}`,
     color,
     position,
     hidden,
@@ -221,13 +240,16 @@ const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
     // across the middle of the hand and the thumb's ran off the receptor.
     labelSide: "above",
   });
-  const out: Landmark[] = [mk("MCP", "MCP joint", "MCP", d.mcp, false)];
+  const out: Landmark[] = [mk("MCP", "metacarpophalangeal (MCP) joint", "MCP", d.mcp, false)];
   if (d.dip) {
-    out.push(mk("PIP", "PIP joint", "PIP", d.pip));
-    out.push(mk("DIP", "DIP joint", "DIP", d.dip));
+    out.push(mk("PIP", "proximal interphalangeal (PIP) joint", "PIP", d.pip));
+    out.push(mk("DIP", "distal interphalangeal (DIP) joint", "DIP", d.dip));
   } else {
-    out.push(mk("IP", "IP joint", "IP", d.pip));
+    // The thumb has two phalanges, so ONE interphalangeal joint. Giving it a
+    // PIP and a DIP would be inventing a joint it does not have.
+    out.push(mk("IP", "interphalangeal (IP) joint", "IP", d.pip));
   }
+  // Not a joint: the soft-tissue tip of the digit, so no abbreviation to carry.
   out.push(mk("Tip", "distal tip", "tip", d.tip));
   return out;
 });
