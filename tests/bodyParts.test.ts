@@ -149,9 +149,17 @@ describe.each(ENTRIES)("body part: %s", (key, entry) => {
  * asserted: every label has to say which side it is, because an unlabelled
  * extremity landmark is an invitation to read it as either.
  */
-describe.each(["shoulder", "elbow", "hand"].filter((id) => id in bodyParts))(
-  "single-sided part: %s",
-  (id) => {
+const SINGLE_SIDED = ["shoulder", "elbow", "hand"];
+
+describe("single-sided parts", () => {
+  it("are all registered, so the block below cannot quietly cover nothing", () => {
+    // Without this the describe.each below would silently shrink to nothing if
+    // a part were unregistered, and read as a pass.
+    for (const id of SINGLE_SIDED) expect(Object.keys(bodyParts)).toContain(id);
+  });
+});
+
+describe.each(SINGLE_SIDED)("single-sided part: %s", (id) => {
     const b = bodyParts[id].body;
 
     it("names the right side in its own name and in every landmark label", () => {
@@ -165,5 +173,54 @@ describe.each(["shoulder", "elbow", "hand"].filter((id) => id in bodyParts))(
       // nothing may claim to be on the patient's left.
       for (const l of b.landmarks) expect(l.label, `${id} ${l.id}`).not.toMatch(/\bLeft\b/);
     });
-  },
-);
+});
+
+describe("hand: individualised to the digits", () => {
+  const b = bodyParts.hand.body;
+  const DIGITS = [
+    { n: 1, name: "thumb", joints: ["MCP", "IP", "Tip"] },
+    { n: 2, name: "index", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 3, name: "middle", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 4, name: "ring", joints: ["MCP", "PIP", "DIP", "Tip"] },
+    { n: 5, name: "little", joints: ["MCP", "PIP", "DIP", "Tip"] },
+  ];
+
+  it("gives every digit its own landmarks, each labelled with the digit", () => {
+    for (const d of DIGITS)
+      for (const j of d.joints) {
+        const lm = b.landmarks.find((l) => l.id === `d${d.n}${j}`);
+        expect(lm, `missing d${d.n}${j}`).toBeDefined();
+        // The label has to name the digit: "PIP joint" alone is unreadable on
+        // a hand, where there are four of them.
+        expect(lm!.label).toContain(d.name);
+        expect(lm!.label).toContain(`digit ${d.n}`);
+      }
+    // 5 digits, 19 joint landmarks, plus the carpus.
+    expect(b.landmarks.length).toBe(20);
+  });
+
+  it("gives the thumb an IP and no PIP or DIP, because it has two phalanges", () => {
+    const ids = b.landmarks.map((l) => l.id);
+    expect(ids).toContain("d1IP");
+    expect(ids).not.toContain("d1PIP");
+    expect(ids).not.toContain("d1DIP");
+  });
+
+  it("orders the digits across the hand the way a right hand is built", () => {
+    // Thumb most lateral (-x), little finger most medial (+x). If this ever
+    // inverts, the image is a left hand wearing right-hand labels, which is
+    // the one mistake on a hand film that matters.
+    const mcpX = DIGITS.map((d) => b.landmarks.find((l) => l.id === `d${d.n}MCP`)!.position[0]);
+    for (let i = 1; i < mcpX.length; i++) expect(mcpX[i]).toBeGreaterThan(mcpX[i - 1]);
+    expect(mcpX[0]).toBeLessThan(0); // thumb is lateral on a right hand
+    expect(mcpX[4]).toBeGreaterThan(0); // little finger is medial
+  });
+
+  it("puts the digits distal to the carpus", () => {
+    const carpusY = b.landmarks.find((l) => l.id === "carpusCentre")!.position[1];
+    for (const d of DIGITS) {
+      const tip = b.landmarks.find((l) => l.id === `d${d.n}Tip`)!;
+      expect(tip.position[1], `d${d.n} tip`).toBeLessThan(carpusY);
+    }
+  });
+});
