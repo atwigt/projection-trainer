@@ -264,7 +264,12 @@ const landmarks: Landmark[] = [
   { id: "rClavMid", label: "Right clavicle (midshaft)", short: "R clav", color: "#a0673a", position: [-9.5, 12.1, 4.6] },
   { id: "rApex", label: "Right lung apex", short: "R apex", color: "#d16ba5", position: lungApex(-1) },
   { id: "lApex", label: "Left lung apex", short: "L apex", color: "#4fb3d9", position: lungApex(1) },
-  { id: "heartApex", label: "Cardiac apex", short: "Apex", color: "#c0392b", position: heartApex },
+  // THE ONE ON THE LIVE CHEST, found by grepping every short against the rule
+  // rather than by being told about it. "Apex" is a bare category word, and
+  // this image carries two others - "R apex" and "L apex", the lung apices -
+  // so the unqualified one reads as "the apex" and names the wrong organ. Same
+  // defect as the elbow's "Joint", on the part students are using today.
+  { id: "heartApex", label: "Cardiac apex", short: "Card apex", color: "#c0392b", position: heartApex },
   ...Array.from({ length: 12 }, (_, i): Landmark => {
     const n = i + 1;
     const labelled = n === 2 || n === 7;
