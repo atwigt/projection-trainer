@@ -42,7 +42,17 @@ describe("body-part registry", () => {
     for (const [key, entry] of ENTRIES) expect(entry.body.id, key).toBe(key);
   });
 
-  it("has a default part that exists", () => {
+  it("defaults to the chest, and that is a requirement rather than a habit", () => {
+    // There are students on this app mid-session. The page holds no state
+    // across a reload, so whatever this constant says is where every reload
+    // lands - and it has to be the part they already had. Adding a body part
+    // must never move it.
+    //
+    // It was already pinned, but only incidentally: render.test.ts renders the
+    // default and asserts chest numbers, so switching this would fail there
+    // with a message about SC-joint distances. That names the symptom, not the
+    // requirement, and it would unpin the moment that test changed.
+    expect(defaultBodyPartId).toBe("chest");
     expect(Object.keys(bodyParts)).toContain(defaultBodyPartId);
   });
 });
