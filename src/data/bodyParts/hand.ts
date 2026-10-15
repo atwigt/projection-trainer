@@ -168,11 +168,17 @@ const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
   ): Landmark => ({
     id: `d${d.n}${suffix}`,
     label: `Right ${d.name} (digit ${d.n}) ${jointLabel}`,
-    short: `D${d.n} ${short}`,
+    // Only the MCP is shown, and there the digit alone is the information.
+    // The hidden ones keep the joint in their short label in case they are
+    // ever un-hidden, so it never reads as a bare "PIP" among four of them.
+    short: suffix === "MCP" ? `D${d.n}` : `D${d.n} ${short}`,
     color,
     position,
     hidden,
-    labelSide: d.n <= 2 ? "left" : "right",
+    // The MCPs sit in a row about 2 cm apart, so their text goes ABOVE them
+    // rather than out to the side: side-placed labels overlapped each other
+    // across the middle of the hand and the thumb's ran off the receptor.
+    labelSide: "above",
   });
   const out: Landmark[] = [mk("MCP", "MCP joint", "MCP", d.mcp, false)];
   if (d.dip) {

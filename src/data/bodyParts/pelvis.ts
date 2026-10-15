@@ -144,6 +144,7 @@ const sided = (
   short: string,
   color: string,
   p: Vec3,
+  labelSide?: Landmark["labelSide"],
 ): Landmark[] =>
   ([-1, 1] as const).map((side) => ({
     id: `${side < 0 ? "r" : "l"}${id}`,
@@ -151,13 +152,15 @@ const sided = (
     short: `${side < 0 ? "R" : "L"} ${short}`,
     color,
     position: mirror(p, side),
+    labelSide,
   }));
 
 const landmarks: Landmark[] = [
   ...sided("IliacCrest", "iliac crest", "crest", "#e4572e", L.iliacCrest),
   ...sided("ASIS", "ASIS", "ASIS", "#d9a400", L.asis),
   ...sided("FemHead", "femoral head", "fem head", "#3a7bd5", L.femoralHead),
-  ...sided("Trochanter", "greater trochanter", "GT", "#a0673a", L.trochanter),
+  // Widest pair on the part: an outward label runs off the receptor edge.
+  ...sided("Trochanter", "greater trochanter", "GT", "#a0673a", L.trochanter, "below"),
   {
     id: "symphysis",
     label: "Symphysis pubis",
