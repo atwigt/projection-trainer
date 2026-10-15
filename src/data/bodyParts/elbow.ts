@@ -19,18 +19,18 @@
  * Proportions are approximate and chosen for teaching. Basic landmarks only.
  */
 import type { Vec3 } from "../../geometry/vec";
+import { roundedBox as box } from "../boneShapes";
 import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
 
-function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
-  const pts: Vec3[] = [];
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1])
-      for (const sz of [-1, 1]) pts.push([cx + (sx * w) / 2, cy + (sy * h) / 2, cz + (sz * d) / 2]);
-  return pts;
-}
+// `box` here is `roundedBox` from ../boneShapes: same centre, same extents,
+// same arguments as the axis-aligned box cloud it replaces, but sampled as a
+// capsule inscribed in that box so the drawn outline has ends instead of
+// corners. The coordinates below are unchanged and every bone is in the same
+// place and the same size; see that file for why adding points to a box could
+// never have helped.
 
 const MED_EPI: Vec3 = [3.2, 0.9, -0.4];
 const LAT_EPI: Vec3 = [-2.9, 0.9, -0.4];

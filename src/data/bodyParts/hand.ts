@@ -38,6 +38,7 @@
  * per digit the MCP, the PIP (the IP for the thumb), the DIP and the tip.
  */
 import type { Vec3 } from "../../geometry/vec";
+import { roundedBox, roundedShaft } from "../boneShapes";
 import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
@@ -52,28 +53,22 @@ const BONE_DARK = "#c9bfaa";
  */
 const hung = (p: Vec3): Vec3 => [-p[0], -p[1], p[2]];
 
-function box(c: Vec3, w: number, h: number, d: number): Vec3[] {
-  const pts: Vec3[] = [];
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1])
-      for (const sz of [-1, 1]) pts.push([c[0] + (sx * w) / 2, c[1] + (sy * h) / 2, c[2] + (sz * d) / 2]);
-  return pts;
-}
+/** `roundedBox` from ../boneShapes, with the centre as a point. */
+const box = (c: Vec3, w: number, h: number, d: number): Vec3[] => roundedBox(c[0], c[1], c[2], w, h, d);
 
-/** A bone as a convex box between two joint centres, `t` thick. */
+/**
+ * A bone as a rounded shaft between two joint centres, `t` thick.
+ *
+ * It used to be three axis-aligned boxes - one stretched along the digit and a
+ * small cube at each joint centre - which is why the digits read as blocky: a
+ * box projects to a hexagon however many points are in it, and three of them
+ * hull together into a bigger polygon, not a rounder one. It is now a single
+ * capsule from `a` to `b`, so the drawn bone has a shaft and two rounded ends
+ * and still reaches half a thickness past each joint centre, which is what the
+ * end cubes were there for.
+ */
 function shaft(id: string, name: string, a: Vec3, b: Vec3, t: number, color = BONE): HullPrimitive {
-  const mid: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  return {
-    id,
-    name,
-    kind: "hull",
-    layer: "bone",
-    color,
-    // Built around the midpoint and then stretched toward each end, so a
-    // digit that is not exactly vertical still gets a bone joining its joints.
-    points: [...box(mid, t, Math.max(len, t), t), ...box(a, t * 0.9, t * 0.9, t * 0.9), ...box(b, t * 0.9, t * 0.9, t * 0.9)],
-  };
+  return { id, name, kind: "hull", layer: "bone", color, points: roundedShaft(a, b, t) };
 }
 
 /**
