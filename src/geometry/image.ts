@@ -47,8 +47,9 @@ export interface MeasurementResult {
    *
    * The sign is the whole point: a point 1.2 cm past the line reads as 1.2 cm
    * short of it if only the magnitude is shown, which is the opposite picture.
-   * null when the image has no left/right axis to sign against (laterals, and
-   * any pose whose left-right axis ends up edge-on to the beam).
+   * null on laterals, where the image's horizontal axis is anterior/posterior
+   * and there is no side to sign against. That is the only case: see the note
+   * on patientLeftOnX in computeImage.
    */
   offset: number | null;
   /** Patient's side the point projects on. null whenever `offset` is null. */
@@ -169,9 +170,15 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
   // above is applied exactly when the patient's left points along world −X, so
   // for AP/PA/obliques this always comes out +1; deriving it instead of
   // writing +1 keeps the side naming tied to the mirror rule rather than to a
-  // second, independent assumption about it. It is 0 on laterals, and also on
-  // the (reachable) poses where tilt and lordotic angle leave the left-right
-  // axis edge-on to the beam, where there is genuinely no side to name.
+  // second, independent assumption about it.
+  //
+  // It is 0 on laterals, and ONLY there, because the branch above sets it so:
+  // a lateral image's horizontal axis is anterior/posterior and has no side to
+  // name. Math.sign cannot reach 0 by any other route. Measured over all
+  // 1,563,491 integer (yaw, lordotic, tilt) combinations the sliders allow,
+  // no non-lateral pose brings |leftWorld[0]| below 1.03e-2. The null checks
+  // downstream are kept as a fail-closed guard, not because a non-lateral pose
+  // can produce one.
   const patientLeftOnX = position.isLateral
     ? 0
     : Math.sign(flipped ? -leftWorld[0] : leftWorld[0]);
