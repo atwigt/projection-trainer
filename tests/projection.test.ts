@@ -114,16 +114,34 @@ describe("display convention", () => {
   // geometry — which SC joint is nearer the IR, and which way an anterior
   // landmark projects — rather than read back off the table that produced
   // them, so a coordinated flip of the branch cannot satisfy them.
-  for (const presetId of ["LLAT", "RLAT"]) {
+  for (const [presetId, expected] of [
+    ["LLAT", "L"],
+    ["RLAT", "R"],
+  ] as const) {
     it(`${presetId}: the lead marker names the side against the IR, and A/P match the anatomy`, () => {
       const img = computeImage(chest, { ...base, presetId });
       expect(img.position.isLateral).toBe(true);
       expect(img.flipped).toBe(false);
 
-      // The side against the IR is the one with the smaller OID.
+      // WHICH lateral, not just a self-consistent one. The side against the IR
+      // is the one with the smaller OID, and which side that is comes from the
+      // body convention in data/types.ts (+x is the patient's LEFT) rather than
+      // from the landmark's name or from anything the image produced.
+      //
+      // Without the `expected` check this test passes under a global yaw
+      // inversion: measured, negating yaw in poseMatrix turns LLAT into a right
+      // lateral and fails 8 tests elsewhere, none of them in this block. The
+      // markers, the OIDs and the caption all move together and stay agreeing
+      // with each other while naming the wrong side of the patient.
+      const leftLm = chest.landmarks.find((l) => l.id === "lSC")!;
+      const rightLm = chest.landmarks.find((l) => l.id === "rSC")!;
+      expect(leftLm.position[0]).toBeGreaterThan(0); // premise: +x is the left
+      expect(rightLm.position[0]).toBeLessThan(0);
+
       const nearer = img.landmarks.lSC.oidCm < img.landmarks.rSC.oidCm ? "L" : "R";
-      expect(img.markers.lateralSide).toBe(nearer);
-      expect(img.convention).toContain(nearer === "L" ? "left side against IR" : "right side against IR");
+      expect(nearer).toBe(expected);
+      expect(img.markers.lateralSide).toBe(expected);
+      expect(img.convention).toContain(expected === "L" ? "left side against IR" : "right side against IR");
 
       // The edge labelled A is the edge an anterior landmark projects toward.
       // The jugular notch is anterior, the T7 spinous process posterior.
