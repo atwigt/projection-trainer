@@ -3,6 +3,7 @@ import { bodyParts, defaultBodyPartId } from "../data/bodyParts";
 import type { BodyPart, PositioningState } from "../data/types";
 import type { Scenario } from "../data/scenarios/types";
 import { yawOf } from "../geometry/image";
+import { DEFAULT_UNITS, type Units } from "../geometry/units";
 import { type ScenarioRun, runScenario } from "../learning/runScenario";
 
 export type Mode = "explore" | "learn";
@@ -24,6 +25,28 @@ interface AppState {
   showLabels: boolean;
   showMeasurements: boolean;
   showRays: boolean;
+  /**
+   * Bone primitives picked out in both views, by primitive id. Empty = none
+   * highlighted, which is the default and is what a student who never opens
+   * the control sees.
+   *
+   * Part-scoped: the ids belong to the selected part, so `setBody` clears it
+   * for the same reason it clears `focus`.
+   */
+  highlightedBones: string[];
+  /**
+   * Landmarks the user has switched off, by landmark id. Empty = every
+   * landmark visible, the default.
+   *
+   * This is a DISPLAY set and nothing else reads it. It is deliberately not
+   * passed to `computeImage`, so no measurement, projected position or marker
+   * can depend on it — hiding a landmark cannot move a number. Distinct from
+   * the `hidden` flag on `Landmark`, which is the part's own statement that a
+   * landmark exists for a measurement and should be drawn small and unlabeled.
+   */
+  hiddenLandmarks: string[];
+  /** Display units for every length the app reports. The model stays cm. */
+  units: Units;
   /** Landmarks emphasised by the current scenario. */
   focus: string[] | null;
   session: ScenarioSession | null;
@@ -39,6 +62,11 @@ interface AppState {
   setTrail: (on: boolean) => void;
   setReferenceToCurrent: () => void;
   toggle: (key: "showLabels" | "showMeasurements" | "showRays") => void;
+  toggleBone: (id: string) => void;
+  setHighlightedBones: (ids: string[]) => void;
+  toggleLandmarkVisible: (id: string) => void;
+  setLandmarksVisible: (ids: string[], visible: boolean) => void;
+  setUnits: (u: Units) => void;
   openScenario: (id: string) => void;
   choose: (choiceId: string) => void;
   submit: () => void;
@@ -118,6 +146,9 @@ export const useStore = create<AppState>((set, get) => {
     showLabels: true,
     showMeasurements: true,
     showRays: true,
+    highlightedBones: [],
+    hiddenLandmarks: [],
+    units: DEFAULT_UNITS,
     focus: null,
     session: null,
     camera: { view: "overview", key: 0 },
@@ -127,6 +158,12 @@ export const useStore = create<AppState>((set, get) => {
       // Everything downstream is keyed to the part: the positioning, the
       // ghost, the scenario and its focus all describe landmarks and presets
       // that may not exist on the new one. Reset rather than carry them over.
+      //
+      // The bone highlight and the hidden-landmark set are part-scoped for the
+      // same reason and are cleared with them: a chest rib id means nothing on
+      // a hand, and a stale id left in either list would be a selection the
+      // student cannot see and cannot clear. `units` is NOT reset — it is a
+      // display preference about the reader, not about the part.
       stopAnimation();
       set({
         bodyId: id,
@@ -134,6 +171,8 @@ export const useStore = create<AppState>((set, get) => {
         reference: null,
         session: null,
         focus: null,
+        highlightedBones: [],
+        hiddenLandmarks: [],
       });
     },
     setPos: (p) => {
@@ -154,6 +193,27 @@ export const useStore = create<AppState>((set, get) => {
     setTrail: (on) => set((s) => ({ reference: on ? s.pos : null })),
     setReferenceToCurrent: () => set((s) => ({ reference: s.pos })),
     toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<AppState>),
+
+    toggleBone: (id) =>
+      set((s) => ({
+        highlightedBones: s.highlightedBones.includes(id)
+          ? s.highlightedBones.filter((x) => x !== id)
+          : [...s.highlightedBones, id],
+      })),
+    setHighlightedBones: (ids) => set({ highlightedBones: [...new Set(ids)] }),
+    toggleLandmarkVisible: (id) =>
+      set((s) => ({
+        hiddenLandmarks: s.hiddenLandmarks.includes(id)
+          ? s.hiddenLandmarks.filter((x) => x !== id)
+          : [...s.hiddenLandmarks, id],
+      })),
+    setLandmarksVisible: (ids, visible) =>
+      set((s) => {
+        const touched = new Set(ids);
+        const kept = s.hiddenLandmarks.filter((x) => !touched.has(x));
+        return { hiddenLandmarks: visible ? kept : [...new Set([...kept, ...ids])] };
+      }),
+    setUnits: (units) => set({ units }),
 
     openScenario: (id) => {
       const s = get();

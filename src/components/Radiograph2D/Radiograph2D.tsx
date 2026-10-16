@@ -3,6 +3,7 @@ import type { Landmark } from "../../data/types";
 import { geometryWarning } from "../../geometry/geometryWarningText";
 import { type ImageResult, type Shape2D, lineXAt } from "../../geometry/image";
 import { offsetShort } from "../../geometry/measurementText";
+import { expandLengths, formatLength } from "../../geometry/units";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
 import { useImage, useReferenceImage } from "../../state/useImage";
@@ -48,6 +49,17 @@ function ShapeView({ s }: { s: Shape2D }) {
  * the receptor. Kept together so the panel can be sized from the baselines.
  */
 const BANNER = { offsetTop: 4.6, titleGap: 2.5, firstLineGap: 4.3, lineHeight: 1.25, padBottom: 0.6 };
+
+/**
+ * Length of the scale bar, image cm.
+ *
+ * The bar is DRAWN from this and its caption is WRITTEN from this, so the two
+ * cannot drift apart. It used to be a 5 in the caption and a 6.2-minus-1.2 in
+ * the geometry, which agreed only as long as nobody touched either.
+ */
+const SCALE_BAR_CM = 5;
+/** Inset of the bar's right-hand end from the right edge of the receptor. */
+const SCALE_BAR_INSET_CM = 1.2;
 
 function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   const dx = to[0] - from[0];
@@ -141,6 +153,7 @@ export function Radiograph2D() {
   const bodyId = useStore((s) => s.bodyId);
   const showLabels = useStore((s) => s.showLabels);
   const showMeasurements = useStore((s) => s.showMeasurements);
+  const units = useStore((s) => s.units);
   const focus = useStore((s) => s.focus);
   const img = useImage();
   const ref = useReferenceImage();
@@ -162,12 +175,17 @@ export function Radiograph2D() {
           x: lineXAt(line, p[1]),
           line,
           color,
-          text: value ? offsetShort(value) : "–",
+          // `units` is a dependency of this memo, not just of the render: the
+          // readout text is built here, so leaving it out would redraw the
+          // image in new units with the old numbers still written on it.
+          text: value ? expandLengths(offsetShort(value), units) : "–",
           crossed: value?.crossed ?? false,
         };
       }),
-    [b, img],
+    [b, img, units],
   );
+  const barRight = W / 2 - SCALE_BAR_INSET_CM;
+  const barLeft = barRight - SCALE_BAR_CM;
   const warning = geometryWarning(img.geometryCheck);
   const banner = {
     top: -H / 2 + BANNER.offsetTop,
@@ -351,14 +369,18 @@ export function Radiograph2D() {
           </g>
         )}
 
-        {/* 5 cm scale bar */}
+        {/* Scale bar. The BAR stays 5 cm long whatever the units — it is a
+            fixed distance at the receptor and redrawing it to a round number
+            of inches would change the picture, not the label. Only its
+            caption is converted, at 0 decimals so the default reads "5 cm"
+            exactly as it always has. */}
         <g stroke="#bbb" strokeWidth={0.12}>
-          <line x1={W / 2 - 6.2} y1={H / 2 - 1.2} x2={W / 2 - 1.2} y2={H / 2 - 1.2} />
-          <line x1={W / 2 - 6.2} y1={H / 2 - 1.6} x2={W / 2 - 6.2} y2={H / 2 - 0.8} />
-          <line x1={W / 2 - 1.2} y1={H / 2 - 1.6} x2={W / 2 - 1.2} y2={H / 2 - 0.8} />
+          <line x1={barLeft} y1={H / 2 - 1.2} x2={barRight} y2={H / 2 - 1.2} />
+          <line x1={barLeft} y1={H / 2 - 1.6} x2={barLeft} y2={H / 2 - 0.8} />
+          <line x1={barRight} y1={H / 2 - 1.6} x2={barRight} y2={H / 2 - 0.8} />
         </g>
-        <text x={W / 2 - 3.7} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
-          5 cm at IR
+        <text x={(barLeft + barRight) / 2} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
+          {formatLength(SCALE_BAR_CM, "cm", units, 0)} at IR
         </text>
       </svg>
       <div className="radiograph-caption">{img.convention}</div>

@@ -3,6 +3,17 @@ import { chest } from "../src/data/bodyParts/chest";
 import type { PositioningState } from "../src/data/types";
 import { computeImage } from "../src/geometry/image";
 import { offsetPhrase, offsetShort, symmetryVerdict } from "../src/geometry/measurementText";
+import { expandLengths } from "../src/geometry/units";
+
+/**
+ * These functions emit LENGTH TOKENS rather than finished text, because the
+ * reader chooses the units (see src/geometry/units.ts). Everything below is
+ * about the words, the side and the sign, so it expands at "cm" first — which
+ * reproduces the exact strings this file pinned before the unit option existed.
+ * The unit behaviour itself is pinned in `readouts in the reader's units` at the
+ * bottom of this file and in tests/units.test.ts.
+ */
+const cm = (s: string) => expandLengths(s, "cm");
 
 const base: PositioningState = {
   presetId: "AP",
@@ -70,17 +81,19 @@ describe("signed midline offsets", () => {
     // The short form holds the side letter with a non-breaking space; these
     // assertions are about the words, so they normalise it away first. The
     // space itself is pinned separately below.
-    const words = (s: string) => s.replace(/\u00A0/g, " ");
+    const words = (s: string) => cm(s).replace(/\u00A0/g, " ");
 
     const m = at({ yawOffset: 15 }).measurements["rSC-mid"];
     expect(m.crossed).toBe(true);
     expect(words(offsetShort(m))).toBe("1.2 cm PAST, on pt's L");
-    expect(offsetPhrase(m, "the midline")).toBe("1.2 cm past the midline, on the patient's left");
+    expect(cm(offsetPhrase(m, "the midline"))).toBe(
+      "1.2 cm past the midline, on the patient's left",
+    );
 
     const square = at({}).measurements["rSC-mid"];
     expect(words(offsetShort(square))).toBe("2.7 cm on pt's R");
     expect(offsetShort(square)).not.toMatch(/PAST/);
-    expect(offsetPhrase(square, "the midline")).toBe(
+    expect(cm(offsetPhrase(square, "the midline"))).toBe(
       "2.7 cm to the patient's right of the midline",
     );
   });
@@ -101,7 +114,7 @@ describe("signed midline offsets", () => {
       expect(m.offset).toBeNull();
       expect(m.side).toBeNull();
       expect(m.crossed).toBe(false);
-      expect(offsetShort(m)).toMatch(/^\d+\.\d cm$/);
+      expect(cm(offsetShort(m))).toMatch(/^\d+\.\d cm$/);
       expect(offsetShort(m)).not.toMatch(/pt's|PAST/);
       expect(symmetryVerdict(at({ presetId }).measurements, SC_PAIR)).toBeNull();
     }
@@ -123,6 +136,37 @@ describe("signed midline offsets", () => {
   });
 });
 
+describe("readouts in the reader's units", () => {
+  it("writes the same measurement in cm, in inches, or in both", () => {
+    const m = at({ yawOffset: 15 }).measurements["rSC-mid"];
+    const short = offsetShort(m);
+    // Same words, same side, same crossing — only the number and the unit move.
+    expect(expandLengths(short, "cm")).toContain("1.2 cm PAST");
+    expect(expandLengths(short, "in")).toContain("0.5 in PAST");
+    expect(expandLengths(short, "both")).toContain("1.2 cm · 0.5 in PAST");
+    for (const u of ["cm", "in", "both"] as const) {
+      expect(expandLengths(short, u), u).toContain("PAST");
+      expect(expandLengths(short, u), u).toContain("on pt's L");
+    }
+  });
+
+  it("converts the verdict's number without touching its wording", () => {
+    const v = symmetryVerdict(at({ yawOffset: 15 }).measurements, SC_PAIR)!;
+    // Both numbers the verdict carries: the pair's midpoint offset and the
+    // crossed joint's own distance. Read off a run, not predicted.
+    expect(expandLengths(v, "cm")).toContain("sits 3.8 cm toward");
+    expect(expandLengths(v, "cm")).toContain("projects 1.2 cm onto");
+    expect(expandLengths(v, "in")).toContain("sits 1.5 in toward");
+    expect(expandLengths(v, "in")).toContain("projects 0.5 in onto");
+    expect(expandLengths(v, "both")).toContain("sits 3.8 cm · 1.5 in toward");
+    // The side words are not lengths and must survive every setting.
+    for (const u of ["cm", "in", "both"] as const) {
+      expect(expandLengths(v, u), u).toContain("toward the patient's left");
+      expect(expandLengths(v, u), u).toContain("the right has crossed");
+    }
+  });
+});
+
 describe("rotation verdict", () => {
   it("calls a square chest symmetric and names no rotation", () => {
     expect(symmetryVerdict(at({}).measurements, SC_PAIR)).toBe(
@@ -133,7 +177,7 @@ describe("rotation verdict", () => {
   it("keeps growing past the crossing instead of folding back toward zero", () => {
     // The quantity the old verdict used, |right| − |left|, peaks at ~12° and
     // then shrinks, so 40° of rotation read as less than 15° of it.
-    const magnitude = (v: string) => Number(v.match(/([\d.]+) cm/)![1]);
+    const magnitude = (v: string) => Number(cm(v).match(/([\d.]+) cm/)![1]);
     const yaws = [5, 10, 15, 20, 30, 40];
     const said = yaws.map((y) => magnitude(symmetryVerdict(at({ yawOffset: y }).measurements, SC_PAIR)!));
     for (let i = 1; i < said.length; i++) expect(said[i]).toBeGreaterThan(said[i - 1]);

@@ -15,8 +15,20 @@
  * again, and one who wrongly believes it did not, will not.
  */
 import type { MeasurementResult } from "./image";
+import { lengthToken } from "./units";
 
-const f1 = (v: number) => Math.abs(v).toFixed(1);
+/**
+ * A length, as a token for `expandLengths` to write out in the reader's chosen
+ * units. Always the magnitude: every caller below names the side in words, so
+ * a minus sign here would say it a second time and contradict the wording when
+ * the point has crossed.
+ *
+ * This used to be `toFixed(1)` followed by a literal " cm". The unit is no
+ * longer decided here, because the same sentence is read by someone working in
+ * inches — see the note at the top of units.ts for why it is a token and not a
+ * `units` argument.
+ */
+const f1 = (v: number) => lengthToken(Math.abs(v));
 
 const sideWord = (side: "R" | "L") => (side === "R" ? "right" : "left");
 
@@ -26,12 +38,12 @@ const sideWord = (side: "R" | "L") => (side === "R" ? "right" : "left");
  * axis, so there the magnitude is all there is.
  */
 export function offsetShort(m: MeasurementResult): string {
-  if (m.side === null) return `${f1(m.distance)} cm`;
+  if (m.side === null) return `${f1(m.distance)}`;
   // Non-breaking space before the side letter: the table cell wraps, and a
   // lone "L" orphaned onto the next line is the one character this readout
   // exists to deliver.
   const on = `on pt's\u00A0${m.side}`;
-  return m.crossed ? `${f1(m.distance)} cm PAST, ${on}` : `${f1(m.distance)} cm ${on}`;
+  return m.crossed ? `${f1(m.distance)} PAST, ${on}` : `${f1(m.distance)} ${on}`;
 }
 
 /**
@@ -39,10 +51,10 @@ export function offsetShort(m: MeasurementResult): string {
  * is how that sentence refers to it, e.g. "the midline".
  */
 export function offsetPhrase(m: MeasurementResult, lineNoun: string): string {
-  if (m.side === null) return `${f1(m.distance)} cm from ${lineNoun}`;
+  if (m.side === null) return `${f1(m.distance)} from ${lineNoun}`;
   if (m.crossed)
-    return `${f1(m.distance)} cm past ${lineNoun}, on the patient's ${sideWord(m.side)}`;
-  return `${f1(m.distance)} cm to the patient's ${sideWord(m.side)} of ${lineNoun}`;
+    return `${f1(m.distance)} past ${lineNoun}, on the patient's ${sideWord(m.side)}`;
+  return `${f1(m.distance)} to the patient's ${sideWord(m.side)} of ${lineNoun}`;
 }
 
 /** A pair of measurements that are mirror images of each other in the body. */
@@ -84,7 +96,7 @@ export function symmetryVerdict(
 
   const toward = asym > 0 ? "left" : "right";
   const head =
-    `Rotation present: the midpoint of the ${pair.noun} sits ${f1(asym / 2)} cm` +
+    `Rotation present: the midpoint of the ${pair.noun} sits ${f1(asym / 2)}` +
     ` toward the patient's ${toward} of ${pair.from}.`;
   if (crossed.length === 0) return head;
 
@@ -93,7 +105,7 @@ export function symmetryVerdict(
       const name = m === r ? "right" : "left";
       // m.side is non-null here: `crossed` can only be true when it is.
       const to = m.side === null ? "the other side" : `the patient's ${sideWord(m.side)}`;
-      return `the ${name} has crossed and now projects ${f1(m.distance)} cm onto ${to}`;
+      return `the ${name} has crossed and now projects ${f1(m.distance)} onto ${to}`;
     })
     .join(", and ");
   return `${head} Of the two, ${which}.`;

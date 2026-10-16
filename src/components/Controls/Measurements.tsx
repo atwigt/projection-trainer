@@ -1,4 +1,5 @@
 import { offsetShort, symmetryVerdict } from "../../geometry/measurementText";
+import { expandLengths, formatLength } from "../../geometry/units";
 import { body, useStore } from "../../state/store";
 import { useImage } from "../../state/useImage";
 import { Card } from "./Controls";
@@ -14,8 +15,12 @@ const SC_PAIR = {
 
 export function Measurements() {
   const bodyId = useStore((s) => s.bodyId);
+  const units = useStore((s) => s.units);
   const img = useImage();
   const b = body(bodyId);
+  // Every length below arrives as a token from the geometry layer and is
+  // written out here, where the reader's choice of units is known.
+  const len = (t: string) => expandLengths(t, units);
 
   // The SC-joint verdict is a chest criterion and says so about the chest's
   // own measurements. A part that does not define that pair gets no verdict -
@@ -43,7 +48,7 @@ export function Measurements() {
                   {m.label}
                 </td>
                 <td className={v?.crossed ? "num crossed" : "num"}>
-                  {v === undefined ? "–" : offsetShort(v)}
+                  {v === undefined ? "–" : len(offsetShort(v))}
                 </td>
               </tr>
             );
@@ -51,7 +56,7 @@ export function Measurements() {
         </tbody>
       </table>
       )}
-      {verdict && <p className="verdict">{verdict}</p>}
+      {verdict && <p className="verdict">{len(verdict)}</p>}
       <details className="legend">
         <summary>Landmarks: OID & magnification</summary>
         <table className="measure">
@@ -73,7 +78,7 @@ export function Measurements() {
                       <span className="dot" style={{ background: lm.color }} />
                       {lm.label}
                     </td>
-                    <td className="num">{p.oidCm.toFixed(1)} cm</td>
+                    <td className="num">{formatLength(p.oidCm, "cm", units)}</td>
                     <td className="num">{p.magnification.toFixed(3)}×</td>
                   </tr>
                 );

@@ -1,17 +1,34 @@
+import { expandLengths, formatLength, type Units } from "../../geometry/units";
 import { scenariosFor, useStore } from "../../state/store";
 import { Card } from "../Controls/Controls";
 
-const fmt = (v: number, unit: string, signed = false) => {
+/**
+ * A fact-table cell.
+ *
+ * `unit` is the Fact's own unit string. "×" is a magnification — a ratio, not a
+ * length — so it is passed through untouched by the unit setting; anything else
+ * is a length in cm and is converted. A unit string that is neither would be a
+ * new kind of quantity and is rendered as it always was rather than silently
+ * treated as centimetres.
+ */
+const fmt = (v: number, unit: string, units: Units, signed = false) => {
   if (unit === "×") return `${v.toFixed(3)}×`;
-  const sign = signed && v > 0 ? "+" : "";
-  return `${sign}${v.toFixed(1)} ${unit}`;
+  if (unit !== "cm") return `${signed && v > 0 ? "+" : ""}${v.toFixed(1)} ${unit}`;
+  return formatLength(v, "cm", units, 1, signed);
 };
 
 export function LearningPanel() {
   const bodyId = useStore((s) => s.bodyId);
+  const units = useStore((s) => s.units);
   const session = useStore((s) => s.session);
   const { openScenario, choose, submit, replay, closeScenario, setMode } = useStore.getState();
   const scenarios = scenariosFor(bodyId);
+  // Scenario wording and explanations carry length tokens — both the fixed
+  // text and the sentences `evaluate()` built from the projected images — and
+  // this is the one place they are written out. Applied to every string from a
+  // scenario, not only the ones known to contain a length, so a token added to
+  // any of them later cannot reach the page unexpanded.
+  const len = (t: string) => expandLengths(t, units);
 
   if (!session) {
     return (
@@ -31,7 +48,7 @@ export function LearningPanel() {
             <li key={s.id}>
               <button className="scenario-item" onClick={() => openScenario(s.id)}>
                 <span className="topic">{s.topic}</span>
-                <span className="title">{s.title}</span>
+                <span className="title">{len(s.title)}</span>
               </button>
             </li>
           ))}
@@ -48,7 +65,7 @@ export function LearningPanel() {
 
   return (
     <Card
-      title={`${idx + 1}. ${sc.title}`}
+      title={`${idx + 1}. ${len(sc.title)}`}
       actions={
         <button className="link" onClick={closeScenario}>
           All scenarios
@@ -56,8 +73,8 @@ export function LearningPanel() {
       }
     >
       <span className="topic">{sc.topic}</span>
-      <p>{sc.prompt}</p>
-      <p className="question">{sc.question}</p>
+      <p>{len(sc.prompt)}</p>
+      <p className="question">{len(sc.question)}</p>
       <div className="choices" role="radiogroup">
         {sc.choices.map((c) => {
           const picked = session.choice === c.id;
@@ -71,7 +88,7 @@ export function LearningPanel() {
               disabled={session.phase !== "predict"}
               onClick={() => choose(c.id)}
             >
-              {c.text}
+              {len(c.text)}
             </button>
           );
         })}
@@ -88,7 +105,7 @@ export function LearningPanel() {
         <div className="result">
           <p className={`badge ${session.choice === ev.correct ? "ok" : "no"}`}>
             {session.choice === ev.correct ? "Correct:" : "Not quite. The geometry says:"}{" "}
-            {sc.choices.find((c) => c.id === ev.correct)?.text}
+            {len(sc.choices.find((c) => c.id === ev.correct)?.text ?? "")}
           </p>
           <table className="measure facts">
             <thead>
@@ -102,15 +119,15 @@ export function LearningPanel() {
               {ev.facts.map((f) => (
                 <tr key={f.label}>
                   <td>{f.label}</td>
-                  <td className="num">{fmt(f.before, f.unit, f.signed)}</td>
-                  <td className="num">{fmt(f.after, f.unit, f.signed)}</td>
+                  <td className="num">{fmt(f.before, f.unit, units, f.signed)}</td>
+                  <td className="num">{fmt(f.after, f.unit, units, f.signed)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {ev.explanation.map((t, i) => (
             <p key={i} className="explain">
-              {t}
+              {len(t)}
             </p>
           ))}
           <div className="button-row">

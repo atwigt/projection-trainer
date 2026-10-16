@@ -5,6 +5,7 @@
  */
 import { type ImageResult, type MeasurementResult, shapeExtent } from "../../geometry/image";
 import { offsetPhrase } from "../../geometry/measurementText";
+import { lengthToken } from "../../geometry/units";
 import type { PositioningState } from "../types";
 import type { EvalContext, Evaluation, Fact, Scenario } from "./types";
 
@@ -22,6 +23,17 @@ const base: PositioningState = {
 const state = (o: Partial<PositioningState>): PositioningState => ({ ...base, ...o });
 
 const f1 = (v: number) => v.toFixed(1);
+
+/**
+ * A length, as a token the panel expands into the reader's chosen units.
+ *
+ * Every length in the prose below carries its OWN token, including both halves
+ * of a "from X to Y" pair that used to share one trailing "cm". A shared unit
+ * cannot be written correctly when the reader has asked for both units at once
+ * — "from 2.3 to 4.1 cm · 1.6 in" would attach the pair to the second number
+ * and leave the first one's unit to be guessed — so the unit goes on each.
+ */
+const len = (v: number) => lengthToken(v);
 const TOL = 0.1; // cm on the image: smaller changes count as "no change"
 const trend = (before: number, after: number) =>
   after - before > TOL ? "up" : before - after > TOL ? "down" : "same";
@@ -74,9 +86,9 @@ function scExplanation(ctx: EvalContext): { facts: Fact[]; text: string[] } {
     facts,
     text: [
       `The patient is now ${ctx.after.position.name}. Measured on the image from the line through the spinous processes: the right SC joint was ${offsetPhrase(b.rM, MID)}; it is now ${offsetPhrase(a.rM, MID)}. The left SC joint was ${offsetPhrase(b.lM, MID)}; it is now ${offsetPhrase(a.lM, MID)}.${crossNote}`,
-      `Why: the SC joints are on the front of the thorax and the spinous processes on the back, about ${f1(Math.abs(sep))} cm apart front-to-back. When the thorax turns about its long axis, front and back structures sweep sideways in opposite directions, so on the image the spine slides one way and the SC joints the other.`,
-      `So the ${closer} SC joint now projects nearer the spine, and here that is the joint ${nearFar} the IR (OID ${f1(closerOid)} cm against ${f1(otherOid)} cm). That pairing is not a rule and does not generalise: which joint ends up nearer the spine follows from the direction of the turn, by the mechanism above. Starting from an AP it is the joint farther from the IR; starting from a PA it is the one closer to it.`,
-      `Check: with a parallel beam (no magnification) the right SC joint is ${offsetPhrase(pr.rM, MID)}; the left is ${offsetPhrase(pr.lM, MID)} — nearly the same asymmetry. The effect comes from rotation, not from beam divergence. (Landmark positions: R SC ${lm.rSC.display.map(f1).join(", ")}, L SC ${lm.lSC.display.map(f1).join(", ")} cm from image centre.)`,
+      `Why: the SC joints are on the front of the thorax and the spinous processes on the back, about ${len(Math.abs(sep))} apart front-to-back. When the thorax turns about its long axis, front and back structures sweep sideways in opposite directions, so on the image the spine slides one way and the SC joints the other.`,
+      `So the ${closer} SC joint now projects nearer the spine, and here that is the joint ${nearFar} the IR (OID ${len(closerOid)} against ${len(otherOid)}). That pairing is not a rule and does not generalise: which joint ends up nearer the spine follows from the direction of the turn, by the mechanism above. Starting from an AP it is the joint farther from the IR; starting from a PA it is the one closer to it.`,
+      `Check: with a parallel beam (no magnification) the right SC joint is ${offsetPhrase(pr.rM, MID)}; the left is ${offsetPhrase(pr.lM, MID)} — nearly the same asymmetry. The effect comes from rotation, not from beam divergence. (Landmark positions from image centre: R SC ${lm.rSC.display.map(len).join(", ")}, L SC ${lm.lSC.display.map(len).join(", ")}.)`,
     ],
   };
 }
@@ -91,7 +103,7 @@ function clavicleEvaluation(ctx: EvalContext, cause: string): Evaluation {
   const correct = t === "up" ? "up" : t === "down" ? "down" : "same";
   const clavOid = ctx.after.landmarks.rClavMid.oidCm;
   const apexOid = ctx.after.landmarks.rApex.oidCm;
-  const where = (v: number) => (v > 0 ? `${f1(v)} cm ABOVE` : `${f1(-v)} cm BELOW`);
+  const where = (v: number) => (v > 0 ? `${len(v)} ABOVE` : `${len(-v)} BELOW`);
   return {
     correct,
     facts: [
@@ -101,7 +113,7 @@ function clavicleEvaluation(ctx: EvalContext, cause: string): Evaluation {
     ],
     explanation: [
       `Before: the midshaft of the right clavicle projected ${where(b)} the lung apex. After: ${where(a)} it.`,
-      `${cause} The clavicle is an anterior structure (OID ${f1(clavOid)} cm here) and the apex is posterior (OID ${f1(apexOid)} cm), so the clavicle is displaced more and moves ${a > b ? "up" : "down"} relative to the apex.`,
+      `${cause} The clavicle is an anterior structure (OID ${len(clavOid)} here) and the apex is posterior (OID ${len(apexOid)}), so the clavicle is displaced more and moves ${a > b ? "up" : "down"} relative to the apex.`,
       a > 0
         ? "The clavicles now clear the apices, which is why lordotic / apical projections show the apices free of clavicle superimposition."
         : "The clavicles still overlap the apices. Try a larger angle to clear them.",
@@ -229,7 +241,7 @@ export const chestScenarios: Scenario[] = [
       const ra = shapeExtent(ctx.after, "rib1R").height;
       ev.facts.push({ label: "R 1st rib, vertical extent", before: rb, after: ra, unit: "cm" });
       ev.explanation.push(
-        `Shape changes come from depth. A flat structure parallel to the IR is only shifted, but the 1st rib runs from back to front, so its two ends shift by different amounts: its vertical extent goes from ${f1(rb)} to ${f1(ra)} cm.`,
+        `Shape changes come from depth. A flat structure parallel to the IR is only shifted, but the 1st rib runs from back to front, so its two ends shift by different amounts: its vertical extent goes from ${len(rb)} to ${len(ra)}.`,
       );
       return ev;
     },
@@ -239,7 +251,11 @@ export const chestScenarios: Scenario[] = [
     title: "PA chest: patient away from the IR",
     topic: "Magnification",
     prompt:
-      "A patient in a wheelchair cannot get close to the chest stand: the gap between the chest and the IR increases from 3 cm to 20 cm. SID stays 72″.",
+      // The two gap figures are tokenised at :0 decimals so that under the
+      // default cm they print "3 cm" and "20 cm", exactly as before. The SID
+      // is left as 72″: see UNITS in the header comment of Controls.tsx for
+      // why the one quantity radiography quotes in inches stays in inches.
+      "A patient in a wheelchair cannot get close to the chest stand: the gap between the chest and the IR increases from {3cm:0} to {20cm:0}. SID stays 72″.",
     question: "What happens to the width of the heart on the image?",
     choices: [
       { id: "wider", text: "It gets wider (more magnification)" },
@@ -256,8 +272,8 @@ export const chestScenarios: Scenario[] = [
         correct: h.correct,
         facts: h.facts,
         explanation: [
-          `The heart's shadow went from ${f1(h.b)} to ${f1(h.a)} cm wide (${f1(((h.a - h.b) / h.b) * 100)}%).`,
-          `Magnification = SID ÷ SOD. Moving the patient away raises the OID, which lowers SOD. At the cardiac apex the factor is now ${ma.magnification.toFixed(3)}× (OID ${f1(ma.oidCm)} cm, SID ${f1(ctx.end.sidCm)} cm).`,
+          `The heart's shadow went from ${len(h.b)} to ${len(h.a)} wide (${f1(((h.a - h.b) / h.b) * 100)}%).`,
+          `Magnification = SID ÷ SOD. Moving the patient away raises the OID, which lowers SOD. At the cardiac apex the factor is now ${ma.magnification.toFixed(3)}× (OID ${len(ma.oidCm)}, SID ${len(ctx.end.sidCm)}).`,
           "Switch the beam to parallel and the size difference disappears, which shows the change is magnification from the divergent beam.",
         ],
       };
@@ -268,7 +284,7 @@ export const chestScenarios: Scenario[] = [
     title: "PA 72″ erect vs AP 40″ supine",
     topic: "Magnification",
     prompt:
-      "Compare a PA erect chest at 72″ SID with an AP supine chest at 40″ SID (patient lying on the table, about 5 cm of table/grid between back and IR).",
+      "Compare a PA erect chest at 72″ SID with an AP supine chest at 40″ SID (patient lying on the table, about {5cm:0} of table/grid between back and IR).",
     question: "How does the heart width compare on the AP 40″ image?",
     choices: [
       { id: "wider", text: "Wider on the AP 40″ image" },
@@ -286,8 +302,8 @@ export const chestScenarios: Scenario[] = [
         correct: h.correct,
         facts: h.facts,
         explanation: [
-          `Heart width: ${f1(h.b)} cm on the PA 72″ image vs ${f1(h.a)} cm on the AP 40″ image.`,
-          `Two things add up. The heart lies anteriorly, so turning from PA to AP moves it away from the IR (apex OID ${f1(mb.oidCm)} → ${f1(ma.oidCm)} cm). And the shorter SID makes the beam more divergent. Magnification at the apex goes from ${mb.magnification.toFixed(3)}× to ${ma.magnification.toFixed(3)}×.`,
+          `Heart width: ${len(h.b)} on the PA 72″ image vs ${len(h.a)} on the AP 40″ image.`,
+          `Two things add up. The heart lies anteriorly, so turning from PA to AP moves it away from the IR (apex OID ${len(mb.oidCm)} → ${len(ma.oidCm)}). And the shorter SID makes the beam more divergent. Magnification at the apex goes from ${mb.magnification.toFixed(3)}× to ${ma.magnification.toFixed(3)}×.`,
           "That is why the heart cannot be judged for size on an AP supine chest the way it is on a PA erect at 72″.",
         ],
       };

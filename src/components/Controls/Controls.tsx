@@ -1,8 +1,31 @@
 import type { ReactNode } from "react";
 import type { PositioningState } from "../../data/types";
+import { CM_PER_INCH, UNIT_CHOICES, formatLength } from "../../geometry/units";
 import { body, useStore } from "../../state/store";
 
-const IN = 2.54;
+/**
+ * UNITS, and the two readouts the setting deliberately does NOT govern.
+ *
+ * The unit option converts every length the app REPORTS: the measurements
+ * table, the readout drawn on the image, landmark OIDs, the scale-bar caption,
+ * the patient–IR gap, and the scenario facts and prose. Two things here are
+ * left alone, and the reasons are different:
+ *
+ *  - The SID readout keeps its "72 in · 183 cm" dual form in every setting.
+ *    This slider's VALUE AXIS is inches — integer inch steps from 30 to 80, so
+ *    `pos.sidCm` only ever holds whole inches converted — and SID is the one
+ *    quantity US radiography quotes in inches, which is why the scenarios are
+ *    named for it ("PA 72″ erect vs AP 40″ supine"). It already shows both
+ *    units, so it is never wrong in any setting, and converting it to cm-only
+ *    under the default would change what a student sees today.
+ *
+ *  - The two sliders' end labels ("30 in"/"80 in", "against IR"/"30 cm") name
+ *    each control's own calibration, not a measurement. Re-lettering "30 cm"
+ *    as "11.8 in" would describe the axis in units it is not stepped in.
+ *
+ * The gap READOUT is converted; only its end label is not.
+ */
+const IN = CM_PER_INCH;
 
 interface SliderProps {
   label: string;
@@ -123,6 +146,7 @@ export function PositionControls() {
 export function BeamControls() {
   const pos = useStore((s) => s.pos);
   const setPos = useStore((s) => s.setPos);
+  const units = useStore((s) => s.units);
   const locked = useStore((s) => s.session?.phase === "animating");
   return (
     <Card title="Tube & receptor">
@@ -160,7 +184,7 @@ export function BeamControls() {
         step={0.5}
         minLabel="against IR"
         maxLabel="30 cm"
-        readout={`${pos.gapCm.toFixed(1)} cm`}
+        readout={formatLength(pos.gapCm, "cm", units)}
         onChange={(v) => setPos({ gapCm: v })}
         disabled={locked}
       />
@@ -189,6 +213,21 @@ export function DisplayControls() {
         <Toggle on={s.showLabels} onChange={() => s.toggle("showLabels")} label="Landmark labels" />
         <Toggle on={s.showMeasurements} onChange={() => s.toggle("showMeasurements")} label="Measurements on image" />
         <Toggle on={s.showRays} onChange={() => s.toggle("showRays")} label="Rays in 3D" />
+      </div>
+      <div className="control-group">
+        <span className="control-label">Units</span>
+        <div className="segmented" role="group" aria-label="Units">
+          {UNIT_CHOICES.map((u) => (
+            <button
+              key={u.id}
+              className={s.units === u.id ? "active" : ""}
+              aria-pressed={s.units === u.id}
+              onClick={() => s.setUnits(u.id)}
+            >
+              {u.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="button-row">
         <button className="btn" onClick={s.setReferenceToCurrent}>
