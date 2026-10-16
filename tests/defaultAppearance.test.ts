@@ -38,6 +38,29 @@ import { useStore } from "../src/state/store";
  * positions: R SC -0.8, 12.2, ... cm from image centre)" to put the unit on
  * each coordinate. That is the full extent of it, and it is the price of the
  * `both` setting being right.
+ *
+ * THE MANUBRIUM CORRECTION LANDED AFTER THESE STRINGS WERE CUT, AND THE DELTA
+ * IS ZERO. Recorded because the provenance above would otherwise go stale: the
+ * strings come from 7e46f69, and the chest model has deliberately changed
+ * since. The sternal assembly moved down 1.2 cm — half a vertebral pitch —
+ * taking the jugular notch, both SC joints and the clavicle midshaft with it,
+ * and these strings carry exactly those landmarks' OIDs and magnifications.
+ *
+ * Every value in them is unchanged, measured by rendering the OID table from
+ * the model before and after the correction: "Right SC joint 6.8 cm 1.039x",
+ * "Left SC joint 6.8 cm 1.039x", "Jugular notch (manubrium) 6.7 cm 1.038x",
+ * "Right clavicle (midshaft) 8.4 cm 1.048x" — identical row for row, and the
+ * SC-to-midline measurements identical to four decimals (2.4927).
+ *
+ * The mechanism, so this is not read as a lucky escape: at the PA default
+ * `lordotic` and `tilt` are both zero, so the pose is a pure rotation about
+ * the y axis. y maps to y, and an OID is a DEPTH. A purely vertical move of a
+ * landmark therefore cannot reach it. This does NOT generalise to a tilted or
+ * lordotic state, where y does map into z — the ap-lordotic scenario's
+ * clavicle OID moved 16.12 to 16.32 across the same correction. Nothing here
+ * was re-cut and nothing was shaped to keep a string green; had any value
+ * moved, the anatomy fix would have won and the golden would have been
+ * recut from the fixed model.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
