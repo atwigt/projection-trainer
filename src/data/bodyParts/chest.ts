@@ -124,7 +124,69 @@ for (let n = 1; n <= 12; n++) {
 }
 
 // ---------------------------------------------------------------- sternum & clavicles
-export const SC_JOINT: Vec3 = [2.4, 10.8, 6.2];
+/**
+ * THE STERNAL LEVELS, stated as anatomy and derived from the spine.
+ *
+ * The surface landmarks of the sternum are taught as DISC levels: the jugular
+ * notch lies at the T2/T3 disc and the sternal angle at the T4/T5 disc. This
+ * model was built with them on vertebral body CENTRES instead — the manubrium
+ * spanned exactly vertebraY(2) to vertebraY(4) — which put the whole assembly
+ * half a vertebral pitch, 1.2 cm, too superior. It was live in front of the
+ * class, and the image was faithfully reproducing the model's error: at the
+ * default AP the manubrium covered 80.5% of T2 and never reached T5.
+ *
+ * They are written as `discY(...)` rather than as the numbers they evaluate
+ * to, so the levels track the spine if the pitch is ever changed and so the
+ * claim a reader has to check is "the notch is at the T2/3 disc", not "the
+ * notch is at 10.4".
+ */
+/** Midpoint of the intervertebral disc between Tn and Tn+1. */
+export const discY = (n: number) => (vertebraY(n) + vertebraY(n + 1)) / 2;
+
+/** Jugular notch: superior border of the manubrium, at the T2/T3 disc. */
+export const JUGULAR_NOTCH_Y = discY(2);
+/** Sternal angle: the manubriosternal joint, at the T4/T5 disc. */
+export const STERNAL_ANGLE_Y = discY(4);
+/** Xiphoid tip. Already correct against its T9/T10 disc and deliberately fixed. */
+export const XIPHOID_TIP_Y = -6.5;
+
+/**
+ * How far the sternal assembly moved down in this correction: half a vertebral
+ * pitch, because every level was built one half-pitch high. Derived rather than
+ * written as 1.2 so it cannot disagree with the levels above.
+ */
+const STERNAL_DROP = vertebraY(2) - JUGULAR_NOTCH_Y;
+
+/**
+ * Gap between the manubrium's inferior edge and the top of the sternal body.
+ *
+ * The original model left 0.2 cm here and this preserves it. It is NOT closed
+ * as part of this change: the brief was the half-pitch displacement, the gap
+ * is invisible under the renderer's blur, and closing it would be a second,
+ * unmeasured change to the same bone in the same commit.
+ */
+const MANUBRIOSTERNAL_GAP = 0.2;
+
+/** Superior end of the sternal body, hanging off the manubrium's lower edge. */
+const STERNUM_BODY_TOP_Y = STERNAL_ANGLE_Y - MANUBRIOSTERNAL_GAP;
+
+function sternumBodyPoints(): Vec3[] {
+  const span = STERNUM_BODY_TOP_Y - XIPHOID_TIP_Y;
+  const at = (t: number) => STERNUM_BODY_TOP_Y - t * span;
+  /** halfWidth, posterior z, anterior z, fraction of the way to the xiphoid. */
+  const rows: [number, number, number, number][] = [
+    [1.5, 6.7, 7.8, 0],
+    [1.8, 7.4, 8.5, 5.6 / 13.1],
+    [1.2, 7.9, 9.0, 10.6 / 13.1],
+  ];
+  return [
+    ...rows.flatMap(([hw, zb, za, t]): Vec3[] => [
+      [-hw, at(t), zb], [hw, at(t), zb], [-hw, at(t), za], [hw, at(t), za],
+    ]),
+    [0, XIPHOID_TIP_Y, 8.3],
+    [0, XIPHOID_TIP_Y, 8.9],
+  ];
+}
 
 const sternum: HullPrimitive[] = [
   {
@@ -133,10 +195,16 @@ const sternum: HullPrimitive[] = [
     kind: "hull",
     layer: "bone",
     color: BONE,
+    // A rigid slide: the bone's own 4.8 cm length and its cross-sections are
+    // unchanged, only the levels it is hung from. The middle row is the
+    // widest part of the manubrium and stays 0.6 cm below the notch.
     points: [
-      [-2.6, 11.0, 5.6], [2.6, 11.0, 5.6], [-2.6, 11.0, 6.8], [2.6, 11.0, 6.8],
-      [-1.4, 11.6, 5.7], [1.4, 11.6, 5.7], [-1.4, 11.6, 6.9], [1.4, 11.6, 6.9],
-      [-1.6, 6.8, 6.6], [1.6, 6.8, 6.6], [-1.6, 6.8, 7.8], [1.6, 6.8, 7.8],
+      [-2.6, JUGULAR_NOTCH_Y - 0.6, 5.6], [2.6, JUGULAR_NOTCH_Y - 0.6, 5.6],
+      [-2.6, JUGULAR_NOTCH_Y - 0.6, 6.8], [2.6, JUGULAR_NOTCH_Y - 0.6, 6.8],
+      [-1.4, JUGULAR_NOTCH_Y, 5.7], [1.4, JUGULAR_NOTCH_Y, 5.7],
+      [-1.4, JUGULAR_NOTCH_Y, 6.9], [1.4, JUGULAR_NOTCH_Y, 6.9],
+      [-1.6, STERNAL_ANGLE_Y, 6.6], [1.6, STERNAL_ANGLE_Y, 6.6],
+      [-1.6, STERNAL_ANGLE_Y, 7.8], [1.6, STERNAL_ANGLE_Y, 7.8],
     ],
   },
   {
@@ -145,14 +213,62 @@ const sternum: HullPrimitive[] = [
     kind: "hull",
     layer: "bone",
     color: BONE,
-    points: [
-      [-1.5, 6.6, 6.7], [1.5, 6.6, 6.7], [-1.5, 6.6, 7.8], [1.5, 6.6, 7.8],
-      [-1.8, 1.0, 7.4], [1.8, 1.0, 7.4], [-1.8, 1.0, 8.5], [1.8, 1.0, 8.5],
-      [-1.2, -4.0, 7.9], [1.2, -4.0, 7.9], [-1.2, -4.0, 9.0], [1.2, -4.0, 9.0],
-      [0, -6.5, 8.3], [0, -6.5, 8.9],
-    ],
+    // NOT a rigid slide. The xiphoid tip is already at its correct level and
+    // must not move, so the body absorbs the whole 1.2 cm by SHORTENING: its
+    // superior end follows the manubrium down while its inferior end stays,
+    // taking the span from 13.1 cm to 11.9 cm, a 9% change.
+    //
+    // The two intermediate rows keep their ORIGINAL PROPORTIONS along that
+    // span. They sat at y = 1.0 and -4.0 on a 6.6 -> -6.5 run, i.e. 0.4275
+    // and 0.8092 of the way down, so the bone's internal shape is unchanged
+    // and only its overall length moves. Written as fractions because that is
+    // the reviewable claim; as two more y literals it would be unreadable.
+    points: sternumBodyPoints(),
   },
 ];
+
+/**
+ * THE CLAVICLE, AND WHY IT IS TAPERED RATHER THAN SLID.
+ *
+ * Its medial end articulates with the manubrium, which has just moved down
+ * 1.2 cm; its lateral end articulates with the acromion, which has not moved
+ * and is not in scope. Sliding the whole bone would tear it off the acromion
+ * by 1.2 cm; moving only the SC joint would put a 1.2 cm hook in the first
+ * 3.1 cm of the shaft. So the correction is tapered linearly along the bone:
+ * full at the SC joint, zero at the acromial end.
+ *
+ * The curve below is the ORIGINAL hand-typed one and the taper is applied to
+ * it, so a reviewer can see both the source coordinates and the correction.
+ * Everything downstream — the SC joint landmark and the midshaft landmark —
+ * is now READ OUT OF THIS ARRAY rather than being a second hand-typed copy of
+ * the same numbers, which is how `rClavMid` came to be a literal that could
+ * silently separate from the bone it names.
+ */
+const CLAVICLE_UNCORRECTED: Vec3[] = [
+  [2.4, 10.8, 6.2], // SC joint, on the manubrium
+  [5.5, 11.3, 6.0],
+  [9.5, 12.1, 4.6], // midshaft
+  [13.5, 13.0, 2.0],
+  [16.2, 13.4, -0.8], // acromial end, at the acromion
+];
+
+const CLAVICLE_SC_X = CLAVICLE_UNCORRECTED[0][0];
+const CLAVICLE_ACROMIAL_X = CLAVICLE_UNCORRECTED[CLAVICLE_UNCORRECTED.length - 1][0];
+
+const clavicleDrop = (x: number) =>
+  STERNAL_DROP * ((CLAVICLE_ACROMIAL_X - x) / (CLAVICLE_ACROMIAL_X - CLAVICLE_SC_X));
+
+/** The clavicle as drawn, on the patient's LEFT (+x); mirrored for the right. */
+const CLAVICLE_CURVE: Vec3[] = CLAVICLE_UNCORRECTED.map(([x, y, z]) => [
+  x,
+  y - clavicleDrop(x),
+  z,
+]);
+
+/** Sternoclavicular joint: the medial end of the clavicle, on the manubrium. */
+export const SC_JOINT: Vec3 = CLAVICLE_CURVE[0];
+/** Midshaft of the clavicle, the landmark — taken from the bone, not retyped. */
+export const CLAVICLE_MIDSHAFT: Vec3 = CLAVICLE_CURVE[2];
 
 const clavicle = (side: 1 | -1): TubePrimitive => ({
   id: `clavicle${side < 0 ? "R" : "L"}`,
@@ -161,15 +277,7 @@ const clavicle = (side: 1 | -1): TubePrimitive => ({
   layer: "bone",
   color: BONE,
   radius: 0.65,
-  points: (
-    [
-      SC_JOINT,
-      [5.5, 11.3, 6.0],
-      [9.5, 12.1, 4.6],
-      [13.5, 13.0, 2.0],
-      [16.2, 13.4, -0.8],
-    ] as Vec3[]
-  ).map((p) => mirror(p, side)),
+  points: CLAVICLE_CURVE.map((p) => mirror(p, side)),
 });
 
 const scapula = (side: 1 | -1): HullPrimitive => {
@@ -259,9 +367,12 @@ const SP_COLOR = "#17a589";
 const landmarks: Landmark[] = [
   { id: "rSC", label: "Right SC joint", short: "R SC", color: "#e4572e", position: mirror(SC_JOINT, -1) },
   { id: "lSC", label: "Left SC joint", short: "L SC", color: "#3a7bd5", position: SC_JOINT },
-  { id: "jn", label: "Jugular notch (manubrium)", short: "JN", color: "#d9a400", position: [0, 11.6, 6.3], labelSide: "above" },
-  { id: "xiphoid", label: "Xiphoid tip", short: "Xiph", color: "#8e5cc2", position: [0, -6.5, 8.6] },
-  { id: "rClavMid", label: "Right clavicle (midshaft)", short: "R clav", color: "#a0673a", position: [-9.5, 12.1, 4.6] },
+  // Read off the bones rather than retyped from them. Every one of these three
+  // was a literal duplicating a coordinate in a primitive, which is how the
+  // manubrium could be corrected while the landmarks naming it stayed put.
+  { id: "jn", label: "Jugular notch (manubrium)", short: "JN", color: "#d9a400", position: [0, JUGULAR_NOTCH_Y, 6.3], labelSide: "above" },
+  { id: "xiphoid", label: "Xiphoid tip", short: "Xiph", color: "#8e5cc2", position: [0, XIPHOID_TIP_Y, 8.6] },
+  { id: "rClavMid", label: "Right clavicle (midshaft)", short: "R clav", color: "#a0673a", position: mirror(CLAVICLE_MIDSHAFT, -1) },
   { id: "rApex", label: "Right lung apex", short: "R apex", color: "#d16ba5", position: lungApex(-1) },
   { id: "lApex", label: "Left lung apex", short: "L apex", color: "#4fb3d9", position: lungApex(1) },
   { id: "heartApex", label: "Cardiac apex", short: "Apex", color: "#c0392b", position: heartApex },
