@@ -16,6 +16,7 @@ const SC_PAIR = {
 export function Measurements() {
   const bodyId = useStore((s) => s.bodyId);
   const units = useStore((s) => s.units);
+  const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
   const img = useImage();
   const b = body(bodyId);
   // Every length below arrives as a token from the geometry layer and is
@@ -69,7 +70,15 @@ export function Measurements() {
           </thead>
           <tbody>
             {b.landmarks
-              .filter((lm) => !lm.hidden)
+              // Two independent reasons a landmark is not listed here, and the
+              // table already honoured the first: `lm.hidden` is the part
+              // saying this one exists for a measurement, and `hiddenLandmarks`
+              // is the reader switching it off. Filtering on only one of them
+              // would make "off" mean different things in this panel and on
+              // the image. Dropping a ROW cannot move a measurement - the
+              // measured values are the table above, and they come from
+              // computeImage, which is never told about either flag.
+              .filter((lm) => !lm.hidden && !hiddenLandmarks.includes(lm.id))
               .map((lm) => {
                 const p = img.landmarks[lm.id];
                 return (

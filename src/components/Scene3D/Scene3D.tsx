@@ -65,6 +65,7 @@ function PrimitiveMesh({ p }: { p: Primitive }) {
 function Patient({ setup }: { setup: Setup }) {
   const bodyId = useStore((s) => s.bodyId);
   const showLabels = useStore((s) => s.showLabels);
+  const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
   const focus = useStore((s) => s.focus);
   const b = body(bodyId);
   const group = useRef<THREE.Group>(null);
@@ -82,7 +83,7 @@ function Patient({ setup }: { setup: Setup }) {
       {b.primitives.map((p) => (
         <PrimitiveMesh key={p.id} p={p} />
       ))}
-      {b.landmarks.map((lm) => {
+      {b.landmarks.filter((lm) => !hiddenLandmarks.includes(lm.id)).map((lm) => {
         const dim = focus && !focus.includes(lm.id) && !lm.id.startsWith("spT");
         return (
           <group key={lm.id} position={v3(lm.position)}>
@@ -107,6 +108,7 @@ function Patient({ setup }: { setup: Setup }) {
 function TubeAndReceptor({ setup }: { setup: Setup }) {
   const bodyId = useStore((s) => s.bodyId);
   const showRays = useStore((s) => s.showRays);
+  const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
   const focus = useStore((s) => s.focus);
   const img = useImage();
   const b = body(bodyId);
@@ -124,8 +126,13 @@ function TubeAndReceptor({ setup }: { setup: Setup }) {
     tube.current?.lookAt(v3(setup.irCenter));
   }, [setup]);
 
+  // A hidden landmark takes its ray and its spot on the receptor with it: a
+  // ray drawn to a dot that is not there points at nothing, and the spot is
+  // the landmark's own projection rather than a separate structure.
   const rayIds = focus ?? b.rayLandmarks;
-  const rayLandmarks = b.landmarks.filter((lm) => rayIds.includes(lm.id));
+  const rayLandmarks = b.landmarks.filter(
+    (lm) => rayIds.includes(lm.id) && !hiddenLandmarks.includes(lm.id),
+  );
 
   return (
     <group>

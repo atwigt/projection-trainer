@@ -154,6 +154,7 @@ export function Radiograph2D() {
   const showLabels = useStore((s) => s.showLabels);
   const showMeasurements = useStore((s) => s.showMeasurements);
   const units = useStore((s) => s.units);
+  const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
   const focus = useStore((s) => s.focus);
   const img = useImage();
   const ref = useReferenceImage();
@@ -199,6 +200,18 @@ export function Radiograph2D() {
   // SC-joint symmetry is an AP/PA criterion; hide it on laterals.
   const measure = showMeasurements && !img.position.isLateral;
   const isFocus = (id: string) => !focus || focus.includes(id) || id.startsWith("spT");
+  /**
+   * Per-landmark visibility. It governs the DOT, its LABEL and its ghost, and
+   * nothing else.
+   *
+   * It deliberately does not reach the measurement overlay above - the dashed
+   * midline, the tick and the readout - which is governed by its own
+   * `Measurements on image` toggle. Hiding the spinous-process landmarks must
+   * not silently remove the line they define or change what it reads, and the
+   * guarantee is structural: `img` comes from computeImage(), which is never
+   * given this set.
+   */
+  const isShown = (id: string) => !hiddenLandmarks.includes(id);
 
   return (
     <div className="radiograph">
@@ -251,7 +264,7 @@ export function Radiograph2D() {
 
           {ref &&
             b.landmarks
-              .filter((lm) => !lm.hidden && isFocus(lm.id))
+              .filter((lm) => !lm.hidden && isFocus(lm.id) && isShown(lm.id))
               .map((lm) => {
                 const g = ref.landmarks[lm.id].display;
                 const c = img.landmarks[lm.id].display;
@@ -271,7 +284,7 @@ export function Radiograph2D() {
                 );
               })}
 
-          {b.landmarks.map((lm) => (
+          {b.landmarks.filter((lm) => isShown(lm.id)).map((lm) => (
             <LandmarkDot
               key={lm.id}
               lm={lm}
@@ -308,8 +321,12 @@ export function Radiograph2D() {
           )}
         </g>
 
+        {/* `measure-readout` is named so a test can read the measured numbers
+            off the image without also sweeping up the landmark labels, several
+            of which contain digits ("T2 sp", "1st MCP"). Same reason
+            `.orientation-markers` and `.radiograph-caption` are named. */}
         {measure && measureLines.length > 0 && (
-          <g fontSize={0.95}>
+          <g className="measure-readout" fontSize={0.95}>
             <rect x={-W / 2 + 0.6} y={H / 2 - 1.2 - 1.4 * measureLines.length} width={24} height={1.4 * measureLines.length + 0.5} rx={0.3} fill="#000" fillOpacity={0.55} />
             {measureLines.map((m, i) => (
               <text

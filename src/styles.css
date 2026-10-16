@@ -599,3 +599,99 @@ button:disabled {
   border-radius: 7px;
   padding: 4px 7px;
 }
+
+/* ------------------------------------------- anatomy pickers (bones, landmarks) */
+.control-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.control-label {
+  font-size: 13px;
+}
+
+.small {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.anatomy-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+
+.anatomy-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.anatomy-filter input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.anatomy-filter .muted {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Capped and scrollable: the chest has 66 bone primitives and the hand 22, so
+   an uncapped list would push every control below it off the panel. */
+.check-list {
+  margin-top: 8px;
+  max-height: 232px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 4px 6px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* The whole row is the <label>, so the touch target is this height by the
+     full panel width. It is deliberately SHORTER than the 44 px Apple's
+     guidance asks for: at 44 px a 66-entry bone list needs most of a page per
+     eight rows. Worth revisiting if it proves fiddly on the iPad - that is
+     one number here, and this comment is the only thing claiming it is right. */
+  min-height: 32px;
+  padding: 2px 2px;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.check-row:hover {
+  color: var(--accent);
+}
+
+.check-row input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.check-row .dot {
+  flex: none;
+  margin-right: 0;
+}
+
+.check-row .muted {
+  font-size: 11px;
+}
