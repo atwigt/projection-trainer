@@ -116,6 +116,38 @@ describe("the default display is byte-identical to 7e46f69", () => {
   });
 });
 
+/**
+ * Found by LOOKING at the built app in a browser, not by this suite.
+ *
+ * jsdom has no text metrics - every getBBox is zero - so no test here can see
+ * that a string is wider than the panel behind it. The overflow was measured
+ * with getBBox in Chrome: 1.12 cm past the panel in `both`, against -2.35 cm
+ * (i.e. comfortably inside) in cm. What a DOM test CAN see is the attribute
+ * that was wrong, so that is what is pinned.
+ */
+describe("the readout panel grows for the longer `both` strings", () => {
+  const panelWidth = () =>
+    Number(host.querySelector(".measure-readout rect")?.getAttribute("width"));
+
+  it("keeps the default width at exactly the 24 cm it has always been", () => {
+    act(() => useStore.setState({ units: "cm" }));
+    act(() => root.render(createElement(Radiograph2D)));
+    expect(panelWidth()).toBe(24);
+    act(() => useStore.setState({ units: "in" }));
+    act(() => root.render(createElement(Radiograph2D)));
+    expect(panelWidth(), "inches are shorter still").toBe(24);
+  });
+
+  it("widens in both, because those strings are about a fifth longer", () => {
+    act(() => useStore.setState({ units: "both" }));
+    act(() => root.render(createElement(Radiograph2D)));
+    expect(panelWidth()).toBeGreaterThan(24);
+    // And never wider than the receptor, which is what it is drawn on.
+    expect(panelWidth()).toBeLessThanOrEqual(bodyParts.chest.body.ir.widthCm - 1.2);
+    act(() => useStore.setState({ units: initial.units }));
+  });
+});
+
 describe("the golden strings are load-bearing", () => {
   it("would fail if any of the three features leaked into the default", () => {
     // A golden string is only as good as its sensitivity, and a reader has no

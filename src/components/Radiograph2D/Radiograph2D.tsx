@@ -101,6 +101,28 @@ const SCALE_BAR_CM = 5;
 /** Inset of the bar's right-hand end from the right edge of the receptor. */
 const SCALE_BAR_INSET_CM = 1.2;
 
+/**
+ * The measurement readout drawn at the bottom-left of the image, and the
+ * sizing of the dark panel behind it.
+ *
+ * The panel used to be a flat `width={24}`, which fitted the strings that
+ * existed when it was written. It does not fit "2.5 cm · 1.0 in": measured in
+ * a browser with getBBox, the `both` unit setting makes these strings about a
+ * fifth longer and they overran the panel by 1.12 cm, printing white text over
+ * bright anatomy. (They stay on the receptor — this is legibility, not a label
+ * off the film.)
+ *
+ * So the width is estimated from the longest line instead. `CHAR_CM` is the
+ * per-character advance at `FONT_CM`, measured from that same browser run
+ * rather than guessed: 21.15 cm over 44 characters in cm, 24.62 over 53 in
+ * both, i.e. 0.48–0.49, rounded up to 0.52 so the estimate errs wide.
+ *
+ * `Math.max(MIN_W, …)` keeps the default EXACTLY as it was: in cm and in
+ * inches the estimate comes out under 24, so the panel a student sees today is
+ * unchanged and only the longer `both` strings grow it.
+ */
+const READOUT = { FONT_CM: 0.95, CHAR_CM: 0.52, PAD_CM: 1, MIN_W: 24 };
+
 function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   const dx = to[0] - from[0];
   const dy = to[1] - from[1];
@@ -232,6 +254,20 @@ export function Radiograph2D() {
   const highlightShapes = useMemo(
     () => img.shapes.filter((s) => highlightedBones.includes(s.id)),
     [img, highlightedBones],
+  );
+  // Sized from the longest line actually being drawn, and never wider than the
+  // receptor it sits on.
+  const readoutPanelW = Math.min(
+    W - 1.2,
+    Math.max(
+      READOUT.MIN_W,
+      Math.max(
+        0,
+        ...measureLines.map(
+          (m, i) => `${b.measurements[i].label}: ${m.text}`.length * READOUT.FONT_CM * READOUT.CHAR_CM,
+        ),
+      ) + READOUT.PAD_CM,
+    ),
   );
   const barRight = W / 2 - SCALE_BAR_INSET_CM;
   const barLeft = barRight - SCALE_BAR_CM;
@@ -384,8 +420,8 @@ export function Radiograph2D() {
             of which contain digits ("T2 sp", "1st MCP"). Same reason
             `.orientation-markers` and `.radiograph-caption` are named. */}
         {measure && measureLines.length > 0 && (
-          <g className="measure-readout" fontSize={0.95}>
-            <rect x={-W / 2 + 0.6} y={H / 2 - 1.2 - 1.4 * measureLines.length} width={24} height={1.4 * measureLines.length + 0.5} rx={0.3} fill="#000" fillOpacity={0.55} />
+          <g className="measure-readout" fontSize={READOUT.FONT_CM}>
+            <rect x={-W / 2 + 0.6} y={H / 2 - 1.2 - 1.4 * measureLines.length} width={readoutPanelW} height={1.4 * measureLines.length + 0.5} rx={0.3} fill="#000" fillOpacity={0.55} />
             {measureLines.map((m, i) => (
               <text
                 key={m.id}
