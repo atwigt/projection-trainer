@@ -55,8 +55,8 @@ const innominate = (side: 1 | -1): HullPrimitive => ({
   color: BONE,
   points: (
     [
-      [13.0, 11.0, -0.5], // iliac crest, highest point
-      [12.0, 6.0, 4.5], // ASIS
+      L.iliacCrest, // iliac crest, highest point
+      L.asis, // ASIS
       [6.5, 10.5, -4.5], // crest, posterior end near the SI joint
       [3.5, 3.0, -5.0], // posterior, at the sacrum
       [14.5, 4.0, 0.0], // crest, lateral flare
@@ -94,9 +94,9 @@ const proximalFemur = (side: 1 | -1): HullPrimitive => ({
   color: BONE,
   points: (
     [
-      ...box(8.5, -2.0, 0.5, 4.4, 4.4, 4.4), // head
+      ...box(...L.femoralHead, 4.4, 4.4, 4.4), // head
       ...box(12.5, -4.0, 0.0, 3.0, 2.6, 3.0), // neck
-      ...box(16.0, -4.5, -1.0, 3.6, 5.0, 3.6), // greater trochanter
+      ...box(...L.trochanter, 3.6, 5.0, 3.6), // greater trochanter
       ...box(14.0, -12.0, -0.5, 3.4, 6.0, 3.4), // shaft, upper third
     ] as Vec3[]
   ).map((p) => mirror(p, side)),

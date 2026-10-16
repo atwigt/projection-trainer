@@ -85,7 +85,7 @@ const humerus: HullPrimitive = {
   layer: "bone",
   color: BONE,
   points: [
-    ...box(-1.0, 0.8, 0.0, 4.6, 4.6, 4.6), // head
+    ...box(...HUMERAL_HEAD, 4.6, 4.6, 4.6), // head
     ...box(-1.6, -3.2, 0.0, 3.6, 3.0, 3.6), // surgical neck
     ...box(-1.8, -11.0, 0.0, 3.0, 8.0, 3.0), // shaft, upper third
   ],

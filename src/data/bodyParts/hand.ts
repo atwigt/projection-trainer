@@ -57,6 +57,18 @@ const hung = (p: Vec3): Vec3 => [-p[0], -p[1], p[2]];
 const box = (c: Vec3, w: number, h: number, d: number): Vec3[] => roundedBox(c[0], c[1], c[2], w, h, d);
 
 /**
+ * Centre of the carpal block, written once.
+ *
+ * The bone is a box about this point and the `carpusCentre` landmark IS this
+ * point, so the two must never be able to disagree. Both used to spell out
+ * `hung([0.1, 5.4, 0.2])` separately, 130 lines apart — the shape of defect
+ * that let the chest's manubrium be corrected while the landmarks naming it
+ * stayed behind. `hung()` is applied here, once, so the roll is also not
+ * duplicated.
+ */
+const CARPUS_CENTRE: Vec3 = hung([0.1, 5.4, 0.2]);
+
+/**
  * A bone as a rounded shaft between two joint centres, `t` thick.
  *
  * It used to be three axis-aligned boxes - one stretched along the digit and a
@@ -132,7 +144,7 @@ const carpus: HullPrimitive = {
   kind: "hull",
   layer: "bone",
   color: BONE_DARK,
-  points: box(hung([0.1, 5.4, 0.2]), 5.4, 3.4, 2.4),
+  points: box(CARPUS_CENTRE, 5.4, 3.4, 2.4),
 };
 
 /** Distal radius and ulna, so the carpus has something to articulate with. */
@@ -264,7 +276,7 @@ export const hand: BodyPart = {
   primitives,
   landmarks: [
     ...landmarks,
-    { id: "carpusCentre", label: "Right carpus (centre)", short: "Carpus", color: "#a0673a", position: hung([0.1, 5.4, 0.2]), labelSide: "right" },
+    { id: "carpusCentre", label: "Right carpus (centre)", short: "Carpus", color: "#a0673a", position: CARPUS_CENTRE, labelSide: "right" },
   ],
   measurements: [],
   rayLandmarks: ["d3MCP", "d1MCP", "d5MCP"],

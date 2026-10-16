@@ -58,7 +58,7 @@ const medialEpicondyle: HullPrimitive = {
   kind: "hull",
   layer: "bone",
   color: BONE_DARK,
-  points: box(3.2, 0.9, -0.4, 1.9, 1.9, 1.9),
+  points: box(...MED_EPI, 1.9, 1.9, 1.9),
 };
 
 const lateralEpicondyle: HullPrimitive = {
@@ -67,7 +67,7 @@ const lateralEpicondyle: HullPrimitive = {
   kind: "hull",
   layer: "bone",
   color: BONE_DARK,
-  points: box(-2.9, 0.9, -0.4, 1.7, 1.7, 1.7),
+  points: box(...LAT_EPI, 1.7, 1.7, 1.7),
 };
 
 // ------------------------------------------------------------------- ulna
@@ -92,7 +92,7 @@ const radius: HullPrimitive = {
   layer: "bone",
   color: BONE,
   points: [
-    ...box(-2.1, -1.7, 0.2, 2.2, 1.6, 2.2), // head
+    ...box(...RADIAL_HEAD, 2.2, 1.6, 2.2), // head
     ...box(-2.0, -3.4, 0.2, 1.6, 2.0, 1.6), // neck
     ...box(-2.2, -4.6, 0.3, 2.4, 1.6, 2.0), // tuberosity
     ...box(-2.2, -9.5, 0.2, 1.8, 9.0, 1.8), // shaft
