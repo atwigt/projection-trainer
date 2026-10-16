@@ -7,6 +7,7 @@ import { expandLengths, formatLength } from "../../geometry/units";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
 import { useImage, useReferenceImage } from "../../state/useImage";
+import { BONE_HIGHLIGHT } from "../highlight";
 
 /** SVG y runs downward; image coordinates run upward. */
 const pt = (p: Vec2) => `${p[0].toFixed(3)},${(-p[1]).toFixed(3)}`;
@@ -40,6 +41,45 @@ function ShapeView({ s }: { s: Shape2D }) {
       fill={st.fill}
       fillOpacity={st.opacity * s.density}
       style={s.layer === "bone" ? { mixBlendMode: "screen" } : undefined}
+    />
+  );
+}
+
+/**
+ * A picked-out bone, drawn as an outline over the finished image.
+ *
+ * It is a SECOND PASS rather than a restyling of `ShapeView`, for two reasons.
+ * The shapes above are drawn inside the `soften` blur, which is what makes the
+ * image read as a radiograph and which would smear a highlight into a glow; and
+ * a second pass that iterates the highlighted set renders exactly nothing when
+ * the set is empty, so the default image is untouched by construction rather
+ * than by a `highlighted ? a : b` on every attribute of every shape.
+ *
+ * Outline rather than fill: the point of comparison is where the bone's EDGE
+ * falls against its neighbours, and filling it in would hide the superimposed
+ * structures that are the whole subject of the exercise.
+ */
+function HighlightShape({ s }: { s: Shape2D }) {
+  if (s.kind === "polyline")
+    return (
+      <polyline
+        points={path(s.points)}
+        fill="none"
+        stroke={BONE_HIGHLIGHT.image}
+        strokeWidth={s.width}
+        strokeOpacity={0.85}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  return (
+    <polygon
+      points={path(s.points)}
+      fill={BONE_HIGHLIGHT.image}
+      fillOpacity={0.14}
+      stroke={BONE_HIGHLIGHT.image}
+      strokeWidth={BONE_HIGHLIGHT.imageStrokeCm}
+      strokeLinejoin="round"
     />
   );
 }
@@ -155,6 +195,7 @@ export function Radiograph2D() {
   const showMeasurements = useStore((s) => s.showMeasurements);
   const units = useStore((s) => s.units);
   const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
+  const highlightedBones = useStore((s) => s.highlightedBones);
   const focus = useStore((s) => s.focus);
   const img = useImage();
   const ref = useReferenceImage();
@@ -184,6 +225,13 @@ export function Radiograph2D() {
         };
       }),
     [b, img, units],
+  );
+  // Projected shapes for the highlighted bones, in the order the part declares
+  // them rather than the order they were clicked, so two bones always stack the
+  // same way on the image.
+  const highlightShapes = useMemo(
+    () => img.shapes.filter((s) => highlightedBones.includes(s.id)),
+    [img, highlightedBones],
   );
   const barRight = W / 2 - SCALE_BAR_INSET_CM;
   const barLeft = barRight - SCALE_BAR_CM;
@@ -237,6 +285,16 @@ export function Radiograph2D() {
               <ShapeView key={s.id} s={s} />
             ))}
           </g>
+
+          {/* Picked-out bones, over the softened image and unblurred. Renders
+              nothing at all when nothing is selected, which is the default. */}
+          {highlightShapes.length > 0 && (
+            <g className="bone-highlight">
+              {highlightShapes.map((s) => (
+                <HighlightShape key={s.id} s={s} />
+              ))}
+            </g>
+          )}
 
           {/* central-ray crosshair */}
           <g stroke="#e9c46a" strokeWidth={0.08} opacity={0.6}>

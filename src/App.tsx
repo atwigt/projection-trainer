@@ -1,4 +1,4 @@
-import { LandmarkControls } from "./components/Controls/Anatomy";
+import { BoneControls, LandmarkControls } from "./components/Controls/Anatomy";
 import { BeamControls, DisplayControls, PositionControls } from "./components/Controls/Controls";
 import { Measurements } from "./components/Controls/Measurements";
 import { LearningPanel } from "./components/Learning/LearningPanel";
@@ -88,6 +88,7 @@ export default function App() {
                   would be looking at two overlapping rules for the same dots
                   with no way to tell them apart. */}
               <LandmarkControls />
+              <BoneControls />
             </>
           )}
         </aside>

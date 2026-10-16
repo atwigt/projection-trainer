@@ -10,6 +10,7 @@ import { ellipsoidMatrix, smoothCurve } from "../../geometry/shapes";
 import type { Mat3, Vec3 } from "../../geometry/vec";
 import { type CameraView, body, useStore } from "../../state/store";
 import { useImage } from "../../state/useImage";
+import { BONE_HIGHLIGHT } from "../highlight";
 
 const v3 = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2]);
 
@@ -43,14 +44,20 @@ function usePrimitiveGeometry(p: Primitive): THREE.BufferGeometry {
   }, [p]);
 }
 
-function PrimitiveMesh({ p }: { p: Primitive }) {
+function PrimitiveMesh({ p, highlighted }: { p: Primitive; highlighted: boolean }) {
   const geometry = usePrimitiveGeometry(p);
-  const opacity = p.opacity ?? 1;
+  // A highlighted bone is forced fully opaque. Several parts model bone behind
+  // a translucent soft-tissue envelope, and a picked-out structure that is
+  // still being blended into its surroundings is the thing the reader asked to
+  // see clearly. With `highlighted` false every value below is what it was.
+  const opacity = highlighted ? 1 : p.opacity ?? 1;
   const transparent = opacity < 1;
   return (
     <mesh geometry={geometry} renderOrder={transparent ? 2 : 0}>
       <meshStandardMaterial
-        color={p.color}
+        color={highlighted ? BONE_HIGHLIGHT.color3d : p.color}
+        emissive={highlighted ? BONE_HIGHLIGHT.emissive : "#000000"}
+        emissiveIntensity={highlighted ? BONE_HIGHLIGHT.emissiveIntensity : 0}
         roughness={0.75}
         metalness={0}
         transparent={transparent}
@@ -66,6 +73,7 @@ function Patient({ setup }: { setup: Setup }) {
   const bodyId = useStore((s) => s.bodyId);
   const showLabels = useStore((s) => s.showLabels);
   const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
+  const highlightedBones = useStore((s) => s.highlightedBones);
   const focus = useStore((s) => s.focus);
   const b = body(bodyId);
   const group = useRef<THREE.Group>(null);
@@ -81,7 +89,7 @@ function Patient({ setup }: { setup: Setup }) {
   return (
     <group ref={group}>
       {b.primitives.map((p) => (
-        <PrimitiveMesh key={p.id} p={p} />
+        <PrimitiveMesh key={p.id} p={p} highlighted={highlightedBones.includes(p.id)} />
       ))}
       {b.landmarks.filter((lm) => !hiddenLandmarks.includes(lm.id)).map((lm) => {
         const dim = focus && !focus.includes(lm.id) && !lm.id.startsWith("spT");
