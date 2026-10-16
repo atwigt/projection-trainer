@@ -46,12 +46,26 @@ const BRACKET = /\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\
 /** `box(cx, cy, cz, ...)` — a centre passed as three positional arguments. */
 const BOXCALL = /\b(?:box|roundedBox)\s*\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g;
 
-/** Source with block and line comments removed. */
+/**
+ * Source with comments blanked — NOT deleted.
+ *
+ * Every character of a comment becomes a space and every newline is kept, so
+ * the result has the same length and the same line breaks as the original.
+ * That is what makes a match's line number the REAL line number.
+ *
+ * Deleting block comments instead, which is what this did first, silently
+ * renumbered every line after one: with the carpus duplication re-introduced
+ * at hand.ts:279, the guard correctly went red and then reported "lines 16,
+ * 182" — line 16 being somewhere in the imports. Detection was never affected;
+ * the diagnostic was, and the diagnostic is the whole value of the message,
+ * because its job is to send the next person to the right place.
+ */
 function stripComments(src: string): string {
+  const blank = (m: string) => m.replace(/[^\n]/g, " ");
   return src
-    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
     .split("\n")
-    .map((l) => l.replace(/\/\/.*$/, ""))
+    .map((l) => l.replace(/\/\/.*$/, blank))
     .join("\n");
 }
 
@@ -96,6 +110,54 @@ describe("coordinate duplication in body-part data", () => {
     expect(dupes.map(([k]) => k)).toEqual(["1.5,-2.5,3.5"]);
     // And it does not flag a coordinate that genuinely appears once.
     expect(dupes.map(([k]) => k)).not.toContain("9,9,9");
+  });
+
+  it("reports the line the coordinate is really on, after a block comment", () => {
+    /**
+     * THE CASE THE PLANTED-DUPLICATE TEST ABOVE COULD NOT CATCH.
+     *
+     * That one runs on a constructed string with no block comments, where the
+     * stripped and real line numbers coincide — so it agreed with itself
+     * whatever the stripper did. Stripping by DELETING a block comment
+     * renumbered every line after it: the carpus duplication at hand.ts:279
+     * was reported as line 182, and line 16 for its partner at 69.
+     *
+     * The fixture therefore puts a multi-line block comment AHEAD of the
+     * duplication, and the expected lines are derived from the fixture itself
+     * rather than counted by hand, so editing the fixture cannot make this
+     * pass by accident.
+     */
+    const lines = [
+      `import type { Vec3 } from "../../geometry/vec";`,
+      ``,
+      `/**`,
+      ` * A doc comment, several lines long, which quotes [7.5, -1.25, 0.5]`,
+      ` * in prose the way the real fixes in these files quote the`,
+      ` * coordinates they removed.`,
+      ` */`,
+      `const PLACE: Vec3 = [7.5, -1.25, 0.5]; // MARK`,
+      ``,
+      `const bone = { points: box(7.5, -1.25, 0.5, 2, 2, 2) }; // MARK`,
+    ];
+    const fixture = lines.join("\n");
+    const expected = lines.flatMap((l, i) => (l.includes("// MARK") ? [i + 1] : []));
+    expect(expected.length, "fixture premise: two marked occurrences").toBe(2);
+
+    const got = coordinates(fixture).get("7.5,-1.25,0.5");
+    expect(got, "the quoted one in the comment must not be counted").toEqual(expected);
+
+    // PREMISE, and the thing that stops this test agreeing with itself: the
+    // fixture must actually DISCRIMINATE between the two implementations. If
+    // the old delete-the-comment stripper would have given the same answer,
+    // the block comment is not doing its job and this proves nothing.
+    const deletingStrip = fixture.replace(/\/\*[\s\S]*?\*\//g, "");
+    const byDeletion: number[] = [];
+    for (const rx of [BRACKET, BOXCALL]) {
+      rx.lastIndex = 0;
+      for (let m = rx.exec(deletingStrip); m !== null; m = rx.exec(deletingStrip))
+        byDeletion.push(deletingStrip.slice(0, m.index).split("\n").length);
+    }
+    expect(byDeletion, "fixture does not exercise the renumbering").not.toEqual(expected);
   });
 
   it("does not trip on a coordinate quoted in a comment", () => {
