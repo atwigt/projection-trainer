@@ -78,6 +78,12 @@ const figures = (markup: string): string[] => text(markup).match(/-?\d+\.\d+\s*(
 const dots = (markup: string): string[] => markup.match(/<circle[^>]*>/g) ?? [];
 /** Every drawn outline, as drawn. */
 const outlines = (markup: string): string[] => markup.match(/points="[^"]*"/g) ?? [];
+/**
+ * The movement arrows, counted. It keys on the arrow line's own stroke width,
+ * which is the only 0.16 in the file — a shape check, worth exactly that, and
+ * it will need updating if that width ever changes.
+ */
+const arrows = (markup: string): string[] => markup.match(/stroke-width="0\.16"/g) ?? [];
 /** Drawn circle centres, in document order, at full precision. */
 const centres = (markup: string): [number, number][] =>
   [...markup.matchAll(/<circle cx="([-\d.e+]+)" cy="([-\d.e+]+)"/g)].map((m) => [
@@ -241,6 +247,26 @@ describe("the harness can see exaggeration at all (negative controls)", () => {
       expect(t, `marker at x${f}`).toContain(`EXAGGERATED ×${f}`);
       expect(t, `marker at x${f}`).toContain("Not to scale");
       expect(t, `caption at x${f}`).toContain(`Exaggerated ×${f}`);
+    }
+  });
+
+  it("the movement arrows lose their figures and keep their arrows", () => {
+    // The other half of the same rule as the measurement overlay below, and
+    // it was an escape in the mutation run before this test existed: printing
+    // the HONEST figure beside a 3x arrow breaks no identity assertion,
+    // because the number is true. It is still wrong — it labels a drawing it
+    // does not describe. The direction an arrow points is true at any factor,
+    // so the arrows stay and only the figures go.
+    const reference = { ...BASE.pos, yawOffset: 0 };
+    withState({ yawOffset: 30 }, { exaggeration: 1, reference });
+    const honest = render(Radiograph2D);
+    expect(text(honest).match(/cm on image/g)?.length, "premise: three figures").toBe(3);
+    expect(arrows(honest).length, "premise: three arrows").toBe(3);
+    for (const f of FACTORS) {
+      withState({ yawOffset: 30 }, { exaggeration: f, reference });
+      const got = render(Radiograph2D);
+      expect(text(got), `figure at x${f}`).not.toContain("cm on image");
+      expect(arrows(got).length, `arrows at x${f}`).toBe(3);
     }
   });
 
