@@ -78,6 +78,12 @@ const figures = (markup: string): string[] => text(markup).match(/-?\d+\.\d+\s*(
 const dots = (markup: string): string[] => markup.match(/<circle[^>]*>/g) ?? [];
 /** Every drawn outline, as drawn. */
 const outlines = (markup: string): string[] => markup.match(/points="[^"]*"/g) ?? [];
+/** Drawn circle centres, in document order, at full precision. */
+const centres = (markup: string): [number, number][] =>
+  [...markup.matchAll(/<circle cx="([-\d.e+]+)" cy="([-\d.e+]+)"/g)].map((m) => [
+    Number(m[1]),
+    Number(m[2]),
+  ]);
 
 function withState(pos: Partial<PositioningState>, patch: Partial<AppState> = {}) {
   h.state = { ...BASE, pos: { ...BASE.pos, ...pos }, ...patch };
@@ -245,6 +251,35 @@ describe("the harness can see exaggeration at all (negative controls)", () => {
       withState({ yawOffset: 30 }, { exaggeration: f });
       expect(text(render(Radiograph2D)), `overlay at x${f}`).not.toContain("spine midline");
       expect(text(render(Measurements)), `card at x${f}`).toContain("spine midline");
+    }
+  });
+
+  it("the dots on the image are at the exaggerated DISPLACEMENT, not at a larger angle", () => {
+    // The trap the feature was specified against, and the one test that can
+    // see it. Scaling the input angles instead of the image displacement
+    // leaves every readout honest, so none of the identity tests above would
+    // notice — and it is the wrong feature: it draws a 3 degree error as a 15
+    // degree one, which is just moving the slider further.
+    //
+    // So the drawn coordinates are pinned to exaggerateImage()'s definition.
+    // An angle-scaling drawing path puts the dots somewhere else and this
+    // goes red; measured, it does.
+    const patch = { presetId: "AP", yawOffset: 9, lordotic: 11 };
+    const full: PositioningState = { ...BASE.pos, ...patch };
+    const now = computeImage(chest.body, full);
+    const neutral = computeImage(chest.body, neutralState(full));
+    for (const f of FACTORS) {
+      withState(patch, { exaggeration: f });
+      const drawn = centres(render(Radiograph2D));
+      const ex = exaggerateImage(now, neutral, f);
+      expect(drawn.length, "premise: every landmark is drawn").toBe(
+        chest.body.landmarks.length,
+      );
+      for (const [i, lm] of chest.body.landmarks.entries()) {
+        const [x, y] = ex.landmarks[lm.id];
+        expect(drawn[i][0], `${lm.id} cx at x${f}`).toBeCloseTo(x, 9);
+        expect(drawn[i][1], `${lm.id} cy at x${f}`).toBeCloseTo(-y, 9);
+      }
     }
   });
 
