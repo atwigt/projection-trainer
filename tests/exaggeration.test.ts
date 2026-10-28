@@ -55,6 +55,7 @@ const { EXAGGERATION_FACTORS, exaggerateImage, neutralState } = await import(
   "../src/geometry/exaggerate"
 );
 const { geometryWarning } = await import("../src/geometry/geometryWarningText");
+const { MOVEMENT_HEADING } = await import("../src/geometry/movement");
 const { computeImage } = await import("../src/geometry/image");
 const { runScenario } = await import("../src/learning/runScenario");
 const { useStore } = await import("../src/state/store");
@@ -260,12 +261,14 @@ describe("the harness can see exaggeration at all (negative controls)", () => {
     const reference = { ...BASE.pos, yawOffset: 0 };
     withState({ yawOffset: 30 }, { exaggeration: 1, reference });
     const honest = render(Radiograph2D);
-    expect(text(honest).match(/cm on image/g)?.length, "premise: three figures").toBe(3);
+    expect(text(honest), "premise: the figures are showing").toContain(MOVEMENT_HEADING);
     expect(arrows(honest).length, "premise: three arrows").toBe(3);
     for (const f of FACTORS) {
       withState({ yawOffset: 30 }, { exaggeration: f, reference });
       const got = render(Radiograph2D);
-      expect(text(got), `figure at x${f}`).not.toContain("cm on image");
+      expect(text(got), `heading at x${f}`).not.toContain(MOVEMENT_HEADING);
+      for (const lm of chest.body.landmarks)
+        expect(text(got), `${lm.id} row at x${f}`).not.toContain(`${lm.label}:`);
       expect(arrows(got).length, `arrows at x${f}`).toBe(3);
     }
   });

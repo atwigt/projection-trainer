@@ -5,8 +5,9 @@ import { type Shape2D, lineXAt } from "../../geometry/image";
 import { offsetShort } from "../../geometry/measurementText";
 import {
   MIN_VISIBLE_MOVEMENT_CM,
+  MOVEMENT_HEADING,
   landmarkMovements,
-  movementShort,
+  movementFigure,
 } from "../../geometry/movement";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
@@ -54,6 +55,9 @@ function ShapeView({ s }: { s: Shape2D }) {
  * the receptor. Kept together so the panel can be sized from the baselines.
  */
 const BANNER = { offsetTop: 4.6, titleGap: 2.5, firstLineGap: 4.3, lineHeight: 1.25, padBottom: 0.6 };
+
+/** Layout of the movement-figures panel, in image cm. */
+const MOVE_PANEL = { head: 1.6, row: 1.4, pad: 0.5, gap: 0.4 };
 
 function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   const dx = to[0] - from[0];
@@ -183,7 +187,8 @@ export function Radiograph2D() {
   // null, it is the part's `rayLandmarks` — the same curated handful whose
   // rays are drawn in 3D, so the two views emphasise the same structures and
   // this feature adds no third notion of "the interesting ones". Drawing an
-  // arrow per landmark instead turns the chest into forty overlapping arrows.
+  // arrow per landmark instead gives this chest ten of them, which is the
+  // state tests/movement.test.ts exists to keep it out of.
   const movements = useMemo(
     () =>
       ref
@@ -195,6 +200,28 @@ export function Radiograph2D() {
         : [],
     [ref, focus, b, lmById, img],
   );
+
+  // One pass for both the arrows and the panel rows, so the two cannot
+  // disagree about which landmarks are shown. The threshold is applied to the
+  // DRAWN length rather than to the honest one, which is what lets
+  // exaggeration reveal a movement too small to draw at life size.
+  const vectors = movements.flatMap((m) => {
+    const lm = lmById.get(m.id);
+    if (!lm) return [];
+    const from = refAt(m.id);
+    const to = at(m.id);
+    const drawnCm = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    return drawnCm < MIN_VISIBLE_MOVEMENT_CM ? [] : [{ m, lm, from, to }];
+  });
+
+  // Bottom edge of the measurement panel's stack, so the movement panel sits
+  // above it when it is showing and takes its place when it is not. Derived
+  // from the measurement panel's own layout rather than from a constant, so
+  // adding a measurement cannot push one over the other.
+  const measurePanelTop = H / 2 - 1.2 - 1.4 * measureLines.length;
+  const movePanelBottom = measure ? measurePanelTop - MOVE_PANEL.gap : H / 2 - 1.0;
+  const movePanelTop =
+    movePanelBottom - (MOVE_PANEL.head + MOVE_PANEL.row * vectors.length + MOVE_PANEL.pad);
 
   return (
     <div className="radiograph">
@@ -267,37 +294,15 @@ export function Radiograph2D() {
                 );
               })}
 
-          {/* Movement vectors: reference position -> now, with how far that is
-              ON THE IMAGE. The figure is suppressed while exaggeration is on
-              for the same reason the measurement bars are: the arrow is drawn
-              long and the number is the true one, so printing them together
-              would label a 3x arrow with a 1x figure. */}
-          {movements.map((m) => {
-            const lm = lmById.get(m.id);
-            if (!lm) return null;
-            const from = refAt(m.id);
-            const to = at(m.id);
-            if (Math.hypot(to[0] - from[0], to[1] - from[1]) < MIN_VISIBLE_MOVEMENT_CM) return null;
-            return (
-              <g key={`move-${m.id}`}>
-                <Arrow from={from} to={to} color={lm.color} />
-                {!ex && (
-                  <text
-                    x={(from[0] + to[0]) / 2 + 0.35}
-                    y={-(from[1] + to[1]) / 2 - 0.45}
-                    fontSize={0.85}
-                    fill={lm.color}
-                    stroke="#000"
-                    strokeWidth={0.22}
-                    paintOrder="stroke"
-                    fontWeight={600}
-                  >
-                    {movementShort(m)}
-                  </text>
-                )}
-              </g>
-            );
-          })}
+          {/* Movement vectors: reference position -> now. The figures are in
+              the panel below rather than on the arrows; three labels on this
+              chest converge on the upper spine and land on top of each other
+              and on the landmark names, which a browser showed and no test
+              could. Each arrow is the colour of its landmark, which is how
+              the existing measurement panel attributes its rows too. */}
+          {vectors.map((v) => (
+            <Arrow key={`move-${v.m.id}`} from={v.from} to={v.to} color={v.lm.color} />
+          ))}
 
           {b.landmarks.map((lm) => (
             <LandmarkDot
@@ -389,6 +394,42 @@ export function Radiograph2D() {
           </g>
         )}
 
+        {/* Movement figures. One heading over them rather than a qualifier on
+            every row: the figure is an image displacement and must never be
+            read as a distance travelled, and saying so once where it is read
+            is both shorter and checkable — see src/geometry/movement.ts.
+
+            It sits above the measurement panel when that is showing and in
+            its place when it is not, so the two can never overlap. While
+            exaggeration is on there are no figures at all, and the marker
+            that replaces them occupies the same corner. */}
+        {!ex && vectors.length > 0 && (
+          <g fontSize={0.95}>
+            <rect
+              x={-W / 2 + 0.6}
+              y={movePanelTop}
+              width={24}
+              height={MOVE_PANEL.head + MOVE_PANEL.row * vectors.length + MOVE_PANEL.pad}
+              rx={0.3}
+              fill="#000"
+              fillOpacity={0.55}
+            />
+            <text x={-W / 2 + 1.1} y={movePanelTop + 1.2} fill="#c3ccd4" fontSize={0.85} fontWeight={600}>
+              {MOVEMENT_HEADING}
+            </text>
+            {vectors.map((v, i) => (
+              <text
+                key={v.m.id}
+                x={-W / 2 + 1.1}
+                y={movePanelTop + MOVE_PANEL.head + MOVE_PANEL.row * (i + 1) - 0.35}
+                fill={v.lm.color}
+              >
+                {`${v.lm.label}: ${movementFigure(v.m)}`}
+              </text>
+            ))}
+          </g>
+        )}
+
         {/* Exaggeration marker. Inside the SVG rather than beside it, so it
             is part of the image: a screenshot of an exaggerated radiograph
             cannot be separated from the statement that it is one. It stops
@@ -432,8 +473,11 @@ export function Radiograph2D() {
       </svg>
       <div className="radiograph-caption">
         {img.convention}
-        {movements.length > 0 &&
-          " · Arrows: how far each landmark has moved on the image, not through the room."}
+        {/* What the arrows ARE, which the panel heading does not say and
+            which is still true when the panel is gone under exaggeration.
+            Deliberately not a second telling of the image-vs-room claim: one
+            of those, in the panel, where the figures are. */}
+        {vectors.length > 0 && " · Arrows run from where each landmark sat in the reference position."}
         {ex &&
           ` · Exaggerated ×${ex.factor}: displacement from the error-free projection is drawn` +
             " that much larger. The angles and every figure the app prints are life size."}
