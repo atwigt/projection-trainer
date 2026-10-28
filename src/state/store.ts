@@ -15,7 +15,7 @@ export interface ScenarioSession {
   run: ScenarioRun;
 }
 
-interface AppState {
+export interface AppState {
   bodyId: string;
   pos: PositioningState;
   mode: Mode;

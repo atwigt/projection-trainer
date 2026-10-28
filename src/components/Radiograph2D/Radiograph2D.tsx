@@ -407,8 +407,12 @@ export function Radiograph2D() {
               stroke="#e9c46a"
               strokeWidth={0.15}
             />
+            {/* One template string rather than JSX children either side of
+                `ex.factor`: two children can be rendered with a separator
+                between them, and then the marker a test greps for is not the
+                marker on screen. */}
             <text x={-W / 2 + 1.2} y={H / 2 - 3.5} fontSize={1.3} fontWeight={700} fill="#ffd97a">
-              EXAGGERATED ×{ex.factor}
+              {`EXAGGERATED ×${ex.factor}`}
             </text>
             <text x={-W / 2 + 1.2} y={H / 2 - 2.2} fontSize={0.85} fill="#ffeec4">
               Not to scale — true figures in the Measurements panel

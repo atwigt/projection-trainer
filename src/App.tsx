@@ -1,21 +1,10 @@
 import { BeamControls, DisplayControls, PositionControls } from "./components/Controls/Controls";
 import { Measurements } from "./components/Controls/Measurements";
 import { LearningPanel } from "./components/Learning/LearningPanel";
+import { PositionBadge } from "./components/PositionBadge";
 import { Radiograph2D } from "./components/Radiograph2D/Radiograph2D";
 import { Scene3D } from "./components/Scene3D/Scene3D";
 import { body, useStore } from "./state/store";
-import { useImage } from "./state/useImage";
-
-function PositionBadge() {
-  const img = useImage();
-  return (
-    <div className="position-badge" aria-live="polite">
-      <strong>{img.position.name}</strong>
-      {img.position.details.length > 0 && <span> · {img.position.details.join(" · ")}</span>}
-      <span className="beam"> · {img.setup.beam === "divergent" ? "divergent" : "parallel"} beam</span>
-    </div>
-  );
-}
 
 export default function App() {
   const mode = useStore((s) => s.mode);
