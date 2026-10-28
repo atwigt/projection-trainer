@@ -1,10 +1,16 @@
 import { useMemo } from "react";
 import type { Landmark } from "../../data/types";
 import { geometryWarning } from "../../geometry/geometryWarningText";
-import { type ImageResult, type Shape2D, lineXAt } from "../../geometry/image";
+import { type Shape2D, lineXAt } from "../../geometry/image";
 import { offsetShort } from "../../geometry/measurementText";
+import {
+  MIN_VISIBLE_MOVEMENT_CM,
+  landmarkMovements,
+  movementShort,
+} from "../../geometry/movement";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
+import { useExaggeration } from "../../state/useExaggeration";
 import { useImage, useReferenceImage } from "../../state/useImage";
 
 /** SVG y runs downward; image coordinates run upward. */
@@ -53,7 +59,10 @@ function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   const dx = to[0] - from[0];
   const dy = to[1] - from[1];
   const len = Math.hypot(dx, dy);
-  if (len < 0.25) return null;
+  // Degenerate only. Whether an arrow is worth drawing at all is the caller's
+  // decision and it uses MIN_VISIBLE_MOVEMENT_CM, so that threshold is not
+  // also written here where it would be a second, quietly disagreeing copy.
+  if (len < 1e-6) return null;
   const ux = dx / len;
   const uy = dy / len;
   const h = Math.min(0.9, len * 0.45);
@@ -70,16 +79,16 @@ function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
 
 function LandmarkDot({
   lm,
-  img,
+  p,
   dim,
   showLabel,
 }: {
   lm: Landmark;
-  img: ImageResult;
+  /** Where to draw it: the projected position, exaggerated or not. */
+  p: Vec2;
   dim: boolean;
   showLabel: boolean;
 }) {
-  const p = img.landmarks[lm.id].display;
   const r = lm.hidden ? 0.22 : 0.45;
   const side = lm.labelSide ?? (p[0] < 0 ? "left" : "right");
   const [dx, dy, anchor] =
@@ -116,6 +125,7 @@ export function Radiograph2D() {
   const focus = useStore((s) => s.focus);
   const img = useImage();
   const ref = useReferenceImage();
+  const ex = useExaggeration();
   const b = body(bodyId);
   const W = b.ir.widthCm;
   const H = b.ir.heightCm;
@@ -151,8 +161,40 @@ export function Radiograph2D() {
     BANNER.firstLineGap + BANNER.lineHeight * (lines - 1) + BANNER.padBottom;
   const midlinePts = measureLines[0]?.line ?? [];
   // SC-joint symmetry is an AP/PA criterion; hide it on laterals.
-  const measure = showMeasurements && !img.position.isLateral;
+  //
+  // It also goes while exaggeration is on, and that is the rule the whole
+  // feature hangs off: nothing quantitative is drawn over an image that is
+  // deliberately not to scale. The bar, the tick and the panel are a ruler
+  // laid on the anatomy, and on an exaggerated drawing a 3 cm bar labelled
+  // "1.2 cm" is worse than no bar — the honest figures are a glance away in
+  // the Measurements card, which keeps printing them throughout.
+  const measure = showMeasurements && !img.position.isLateral && !ex;
   const isFocus = (id: string) => !focus || focus.includes(id) || id.startsWith("spT");
+
+  // Where to DRAW a landmark, which is the exaggerated position when the
+  // student has asked for one. Every figure below still comes from `img`.
+  const at = (id: string): Vec2 => ex?.current.landmarks[id] ?? img.landmarks[id].display;
+  const refAt = (id: string): Vec2 =>
+    ex?.reference?.landmarks[id] ?? ref?.landmarks[id].display ?? at(id);
+
+  const lmById = useMemo(() => new Map(b.landmarks.map((lm) => [lm.id, lm])), [b]);
+  // Movement arrows go on the FOCUSED landmarks only. With a scenario open
+  // that is the scenario's own focus list; in explore mode, where focus is
+  // null, it is the part's `rayLandmarks` — the same curated handful whose
+  // rays are drawn in 3D, so the two views emphasise the same structures and
+  // this feature adds no third notion of "the interesting ones". Drawing an
+  // arrow per landmark instead turns the chest into forty overlapping arrows.
+  const movements = useMemo(
+    () =>
+      ref
+        ? landmarkMovements(
+            (focus ?? b.rayLandmarks).filter((id) => lmById.get(id)?.hidden !== true),
+            img,
+            ref,
+          )
+        : [],
+    [ref, focus, b, lmById, img],
+  );
 
   return (
     <div className="radiograph">
@@ -174,7 +216,7 @@ export function Radiograph2D() {
         <rect x={-W / 2} y={-H / 2} width={W} height={H} fill="#040404" />
         <g clipPath="url(#ir-clip)">
           <g filter="url(#soften)">
-            {img.shapes.map((s) => (
+            {(ex?.current.shapes ?? img.shapes).map((s) => (
               <ShapeView key={s.id} s={s} />
             ))}
           </g>
@@ -203,30 +245,68 @@ export function Radiograph2D() {
             </g>
           )}
 
+          {/* Ghost rings: where every shown landmark sat in the reference
+              state. Unchanged — they are the cheap "it was here" and cost
+              nothing even on the ones with no arrow. */}
           {ref &&
             b.landmarks
               .filter((lm) => !lm.hidden && isFocus(lm.id))
               .map((lm) => {
-                const g = ref.landmarks[lm.id].display;
-                const c = img.landmarks[lm.id].display;
+                const g = refAt(lm.id);
                 return (
-                  <g key={`ghost-${lm.id}`}>
-                    <circle
-                      cx={g[0]}
-                      cy={-g[1]}
-                      r={0.45}
-                      fill="none"
-                      stroke={lm.color}
-                      strokeWidth={0.1}
-                      strokeDasharray="0.25 0.18"
-                    />
-                    <Arrow from={g} to={c} color={lm.color} />
-                  </g>
+                  <circle
+                    key={`ghost-${lm.id}`}
+                    cx={g[0]}
+                    cy={-g[1]}
+                    r={0.45}
+                    fill="none"
+                    stroke={lm.color}
+                    strokeWidth={0.1}
+                    strokeDasharray="0.25 0.18"
+                  />
                 );
               })}
 
+          {/* Movement vectors: reference position -> now, with how far that is
+              ON THE IMAGE. The figure is suppressed while exaggeration is on
+              for the same reason the measurement bars are: the arrow is drawn
+              long and the number is the true one, so printing them together
+              would label a 3x arrow with a 1x figure. */}
+          {movements.map((m) => {
+            const lm = lmById.get(m.id);
+            if (!lm) return null;
+            const from = refAt(m.id);
+            const to = at(m.id);
+            if (Math.hypot(to[0] - from[0], to[1] - from[1]) < MIN_VISIBLE_MOVEMENT_CM) return null;
+            return (
+              <g key={`move-${m.id}`}>
+                <Arrow from={from} to={to} color={lm.color} />
+                {!ex && (
+                  <text
+                    x={(from[0] + to[0]) / 2 + 0.35}
+                    y={-(from[1] + to[1]) / 2 - 0.45}
+                    fontSize={0.85}
+                    fill={lm.color}
+                    stroke="#000"
+                    strokeWidth={0.22}
+                    paintOrder="stroke"
+                    fontWeight={600}
+                  >
+                    {movementShort(m)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
           {b.landmarks.map((lm) => (
-            <LandmarkDot key={lm.id} lm={lm} img={img} dim={!isFocus(lm.id)} showLabel={showLabels} />
+            <LandmarkDot
+              key={lm.id}
+              lm={lm}
+              p={at(lm.id)}
+              dim={!isFocus(lm.id)}
+              showLabel={showLabels}
+            />
           ))}
         </g>
 
@@ -309,6 +389,33 @@ export function Radiograph2D() {
           </g>
         )}
 
+        {/* Exaggeration marker. Inside the SVG rather than beside it, so it
+            is part of the image: a screenshot of an exaggerated radiograph
+            cannot be separated from the statement that it is one. It stops
+            short of the scale bar on the right rather than spanning the
+            receptor. */}
+        {ex && (
+          <g fontFamily="Helvetica, Arial, sans-serif">
+            <rect
+              x={-W / 2 + 0.6}
+              y={H / 2 - 5.0}
+              width={24}
+              height={3.2}
+              rx={0.3}
+              fill="#4a3000"
+              fillOpacity={0.93}
+              stroke="#e9c46a"
+              strokeWidth={0.15}
+            />
+            <text x={-W / 2 + 1.2} y={H / 2 - 3.5} fontSize={1.3} fontWeight={700} fill="#ffd97a">
+              EXAGGERATED ×{ex.factor}
+            </text>
+            <text x={-W / 2 + 1.2} y={H / 2 - 2.2} fontSize={0.85} fill="#ffeec4">
+              Not to scale — true figures in the Measurements panel
+            </text>
+          </g>
+        )}
+
         {/* 5 cm scale bar */}
         <g stroke="#bbb" strokeWidth={0.12}>
           <line x1={W / 2 - 6.2} y1={H / 2 - 1.2} x2={W / 2 - 1.2} y2={H / 2 - 1.2} />
@@ -319,7 +426,14 @@ export function Radiograph2D() {
           5 cm at IR
         </text>
       </svg>
-      <div className="radiograph-caption">{img.convention}</div>
+      <div className="radiograph-caption">
+        {img.convention}
+        {movements.length > 0 &&
+          " · Arrows: how far each landmark has moved on the image, not through the room."}
+        {ex &&
+          ` · Exaggerated ×${ex.factor}: displacement from the error-free projection is drawn` +
+            " that much larger. The angles and every figure the app prints are life size."}
+      </div>
     </div>
   );
 }

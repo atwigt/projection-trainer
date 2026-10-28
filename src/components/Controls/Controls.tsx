@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PositioningState } from "../../data/types";
+import { EXAGGERATION_FACTORS } from "../../geometry/exaggerate";
 import { body, useStore } from "../../state/store";
 
 const IN = 2.54;
@@ -189,6 +190,24 @@ export function DisplayControls() {
         <Toggle on={s.showLabels} onChange={() => s.toggle("showLabels")} label="Landmark labels" />
         <Toggle on={s.showMeasurements} onChange={() => s.toggle("showMeasurements")} label="Measurements on image" />
         <Toggle on={s.showRays} onChange={() => s.toggle("showRays")} label="Rays in 3D" />
+      </div>
+      {/* Exaggeration. It scales how far the image moves, never the angles —
+          the sliders keep reading what was dialled in, and so does every
+          figure the app prints. The image says so while it is on. */}
+      <label className="slider-head exaggerate-head" htmlFor="exaggerate-group">
+        <span>Exaggerate movement on image</span>
+        <output>{s.exaggeration === 1 ? "off (true scale)" : `×${s.exaggeration}`}</output>
+      </label>
+      <div className="segmented" id="exaggerate-group" role="group" aria-label="Exaggerate movement on image">
+        {EXAGGERATION_FACTORS.map((f) => (
+          <button
+            key={f}
+            className={s.exaggeration === f ? "active" : ""}
+            onClick={() => s.setExaggeration(f)}
+          >
+            {f === 1 ? "Off" : `×${f}`}
+          </button>
+        ))}
       </div>
       <div className="button-row">
         <button className="btn" onClick={s.setReferenceToCurrent}>

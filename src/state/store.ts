@@ -26,6 +26,14 @@ interface AppState {
   showRays: boolean;
   /** Landmarks emphasised by the current scenario. */
   focus: string[] | null;
+  /**
+   * Visual exaggeration factor for the drawn image. 1 is off.
+   *
+   * It reaches the drawing and nothing else — see src/geometry/exaggerate.ts.
+   * Nothing that prints a figure reads this value, and the test file named in
+   * that header measures that rather than trusting it.
+   */
+  exaggeration: number;
   session: ScenarioSession | null;
   /** Camera preset for the 3D view; the key bumps on every request. */
   camera: { view: CameraView; key: number };
@@ -37,6 +45,7 @@ interface AppState {
   setMode: (m: Mode) => void;
   setTrail: (on: boolean) => void;
   setReferenceToCurrent: () => void;
+  setExaggeration: (factor: number) => void;
   toggle: (key: "showLabels" | "showMeasurements" | "showRays") => void;
   openScenario: (id: string) => void;
   choose: (choiceId: string) => void;
@@ -118,6 +127,7 @@ export const useStore = create<AppState>((set, get) => {
     showMeasurements: true,
     showRays: true,
     focus: null,
+    exaggeration: 1,
     session: null,
     camera: { view: "overview", key: 0 },
 
@@ -129,7 +139,7 @@ export const useStore = create<AppState>((set, get) => {
       set((s) => ({ pos: { ...s.pos, presetId, yawOffset: 0, lordotic: 0, tilt: 0 } })),
     resetPositioning: () => {
       stopAnimation();
-      set((s) => ({ pos: defaultPos(body(s.bodyId)), reference: null }));
+      set((s) => ({ pos: defaultPos(body(s.bodyId)), reference: null, exaggeration: 1 }));
     },
     setCameraView: (view) => set((s) => ({ camera: { view, key: s.camera.key + 1 } })),
     setMode: (mode) => {
@@ -138,6 +148,7 @@ export const useStore = create<AppState>((set, get) => {
     },
     setTrail: (on) => set((s) => ({ reference: on ? s.pos : null })),
     setReferenceToCurrent: () => set((s) => ({ reference: s.pos })),
+    setExaggeration: (factor) => set({ exaggeration: factor }),
     toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<AppState>),
 
     openScenario: (id) => {
@@ -151,6 +162,12 @@ export const useStore = create<AppState>((set, get) => {
         session: { id, phase: "predict", choice: null, run: runScenario(b, sc) },
         focus: sc.focus,
         reference: null,
+        // A scenario asks the student to judge an image and then grades the
+        // answer. Exaggeration cannot reach the grading (see
+        // src/geometry/exaggerate.ts) but it can reach the image they are
+        // judging, and a prediction made off a 5x drawing would be marked
+        // against a life-size one. So opening a scenario turns it off.
+        exaggeration: 1,
       });
       // Glide from wherever we are to the scenario's starting position.
       animate(b, s.pos, sc.start, 700, (pos) => set({ pos }), () => set({ pos: sc.start }));
