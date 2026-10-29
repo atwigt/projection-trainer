@@ -433,7 +433,7 @@ export function Radiograph2D() {
         {/* Exaggeration marker. Inside the SVG rather than beside it, so it
             is part of the image: a screenshot of an exaggerated radiograph
             cannot be separated from the statement that it is one. It stops
-            short of the scale bar on the right rather than spanning the
+            well short of the right-hand edge rather than spanning the
             receptor. */}
         {ex && (
           <g fontFamily="Helvetica, Arial, sans-serif">
@@ -461,15 +461,35 @@ export function Radiograph2D() {
           </g>
         )}
 
-        {/* 5 cm scale bar */}
-        <g stroke="#bbb" strokeWidth={0.12}>
-          <line x1={W / 2 - 6.2} y1={H / 2 - 1.2} x2={W / 2 - 1.2} y2={H / 2 - 1.2} />
-          <line x1={W / 2 - 6.2} y1={H / 2 - 1.6} x2={W / 2 - 6.2} y2={H / 2 - 0.8} />
-          <line x1={W / 2 - 1.2} y1={H / 2 - 1.6} x2={W / 2 - 1.2} y2={H / 2 - 0.8} />
-        </g>
-        <text x={W / 2 - 3.7} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
-          5 cm at IR
-        </text>
+        {/* 5 cm scale bar, and it comes off under exaggeration for the same
+            reason as the measurement overlay above: it is a ruler laid on a
+            drawing that is deliberately not to scale.
+
+            It survived that rule once, because it sits in a different corner
+            and prints a CONSTANT rather than a measured figure — so no test
+            comparing the exaggerated image's figures against the honest
+            image's could ever see it (both print "5 cm at IR"). Found by
+            audit.
+
+            The bar is not simply false while exaggeration is on, which is
+            what makes it worse than a wrong number: the outlines are
+            TRANSLATED rather than resized, so it remains a true statement
+            about the SIZE of a rib while the DISTANCE between two landmarks
+            beside it is drawn 2–5× too large, and nothing on the image says
+            which of the two it is for. "Not to scale" names the problem; it
+            does not take the ruler away. */}
+        {!ex && (
+          <g>
+            <g stroke="#bbb" strokeWidth={0.12}>
+              <line x1={W / 2 - 6.2} y1={H / 2 - 1.2} x2={W / 2 - 1.2} y2={H / 2 - 1.2} />
+              <line x1={W / 2 - 6.2} y1={H / 2 - 1.6} x2={W / 2 - 6.2} y2={H / 2 - 0.8} />
+              <line x1={W / 2 - 1.2} y1={H / 2 - 1.6} x2={W / 2 - 1.2} y2={H / 2 - 0.8} />
+            </g>
+            <text x={W / 2 - 3.7} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
+              5 cm at IR
+            </text>
+          </g>
+        )}
       </svg>
       <div className="radiograph-caption">
         {img.convention}

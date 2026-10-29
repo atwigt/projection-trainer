@@ -85,6 +85,20 @@ const outlines = (markup: string): string[] => markup.match(/points="[^"]*"/g) ?
  * it will need updating if that width ever changes.
  */
 const arrows = (markup: string): string[] => markup.match(/stroke-width="0\.16"/g) ?? [];
+/** The scale bar's label, which is the quantitative claim it makes. */
+const SCALE_BAR = "5 cm at IR";
+/**
+ * The scale bar's three marks, counted. They carry no attributes of their own
+ * — the stroke and its width sit on their group — so the group is found first
+ * and the lines inside it are counted. A shape check keyed on that group's
+ * attributes, worth exactly that and no more; it will need updating if they
+ * change. It is here so that deleting the LABEL and keeping the ruler cannot
+ * read as a pass.
+ */
+const scaleMarks = (markup: string): number => {
+  const g = markup.match(/<g stroke="#bbb" stroke-width="0\.12">([\s\S]*?)<\/g>/);
+  return g ? (g[1].match(/<line /g) ?? []).length : 0;
+};
 /** Drawn circle centres, in document order, at full precision. */
 const centres = (markup: string): [number, number][] =>
   [...markup.matchAll(/<circle cx="([-\d.e+]+)" cy="([-\d.e+]+)"/g)].map((m) => [
@@ -280,6 +294,30 @@ describe("the harness can see exaggeration at all (negative controls)", () => {
       withState({ yawOffset: 30 }, { exaggeration: f });
       expect(text(render(Radiograph2D)), `overlay at x${f}`).not.toContain("spine midline");
       expect(text(render(Measurements)), `card at x${f}`).toContain("spine midline");
+    }
+  });
+
+  it("the 5 cm scale bar comes off the exaggerated image", () => {
+    // Found by Inspector's audit of 0d952ad, not by this suite, and the
+    // reason it was missed is worth keeping: the bar prints a CONSTANT, so
+    // "the image prints no figure that the honest image did not print" is
+    // green with the bar in place — both renders say "5 cm at IR". Only a
+    // test naming the bar can see it.
+    //
+    // Swept over every state rather than one, because the bar used to be
+    // drawn unconditionally and a single case cannot tell a gate on `ex`
+    // from a gate on something else that happens to be false there.
+    for (const s of STATES) {
+      withState(s.pos, { exaggeration: 1 });
+      const honest = render(Radiograph2D);
+      expect(text(honest), `${s.name}: premise, the bar is drawn at x1`).toContain(SCALE_BAR);
+      expect(scaleMarks(honest), `${s.name}: premise, three marks at x1`).toBe(3);
+      for (const f of FACTORS) {
+        withState(s.pos, { exaggeration: f });
+        const got = render(Radiograph2D);
+        expect(text(got), `${s.name}: label at x${f}`).not.toContain(SCALE_BAR);
+        expect(scaleMarks(got), `${s.name}: marks at x${f}`).toBe(0);
+      }
     }
   });
 
