@@ -2,7 +2,7 @@
  * Landmark movement vectors (A1): the figure, its wording, and which
  * landmarks get an arrow.
  *
- * The harness is the one tests/exaggeration.test.ts explains — the store
+ * The harness is the one tests/drawnImage.test.ts explains — the store
  * module is doubled so the render can be driven to a reference state and a
  * focus list, neither of which the repo's default-state render can reach.
  * What it cannot see is layout: whether a label overlaps a rib or runs off the
@@ -216,15 +216,12 @@ describe("the arrows as drawn", () => {
   it("says in the caption what the arrows are, without restating the figure's claim", () => {
     // The caption names the arrows; the panel heading qualifies the figures.
     // Two different facts on two surfaces, rather than the same sentence
-    // twice — and the caption one survives exaggeration, where the arrows
-    // are still drawn and the panel is not.
+    // twice. Both appear with the arrows and both go when the arrows do.
     withTrail({ yawOffset: 30 });
     expect(text(render())).toContain("Arrows run from where each landmark sat");
     expect(text(render())).toContain(MOVEMENT_HEADING);
-    withTrail({ yawOffset: 30 }, { exaggeration: 3 });
-    expect(text(render())).toContain("Arrows run from where each landmark sat");
-    expect(text(render())).not.toContain(MOVEMENT_HEADING);
     h.state = { ...BASE, pos: pos({ yawOffset: 30 }), reference: null };
     expect(text(render())).not.toContain("Arrows run from");
+    expect(text(render())).not.toContain(MOVEMENT_HEADING);
   });
 });
