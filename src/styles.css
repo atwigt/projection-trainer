@@ -307,13 +307,6 @@ button:disabled {
   color: var(--accent);
 }
 
-/* The exaggeration control is a segmented group, not a slider, so it needs the
-   slider's head row without the slider's spacing. */
-.exaggerate-head {
-  margin-top: 4px;
-  margin-bottom: 4px;
-}
-
 .slider input {
   width: 100%;
   accent-color: var(--accent);

@@ -11,7 +11,6 @@ import {
 } from "../../geometry/movement";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
-import { useExaggeration } from "../../state/useExaggeration";
 import { useImage, useReferenceImage } from "../../state/useImage";
 
 /** SVG y runs downward; image coordinates run upward. */
@@ -88,7 +87,7 @@ function LandmarkDot({
   showLabel,
 }: {
   lm: Landmark;
-  /** Where to draw it: the projected position, exaggerated or not. */
+  /** Where to draw it: the landmark's projected position on the image. */
   p: Vec2;
   dim: boolean;
   showLabel: boolean;
@@ -129,7 +128,6 @@ export function Radiograph2D() {
   const focus = useStore((s) => s.focus);
   const img = useImage();
   const ref = useReferenceImage();
-  const ex = useExaggeration();
   const b = body(bodyId);
   const W = b.ir.widthCm;
   const H = b.ir.heightCm;
@@ -165,21 +163,13 @@ export function Radiograph2D() {
     BANNER.firstLineGap + BANNER.lineHeight * (lines - 1) + BANNER.padBottom;
   const midlinePts = measureLines[0]?.line ?? [];
   // SC-joint symmetry is an AP/PA criterion; hide it on laterals.
-  //
-  // It also goes while exaggeration is on, and that is the rule the whole
-  // feature hangs off: nothing quantitative is drawn over an image that is
-  // deliberately not to scale. The bar, the tick and the panel are a ruler
-  // laid on the anatomy, and on an exaggerated drawing a 3 cm bar labelled
-  // "1.2 cm" is worse than no bar — the honest figures are a glance away in
-  // the Measurements card, which keeps printing them throughout.
-  const measure = showMeasurements && !img.position.isLateral && !ex;
+  const measure = showMeasurements && !img.position.isLateral;
   const isFocus = (id: string) => !focus || focus.includes(id) || id.startsWith("spT");
 
-  // Where to DRAW a landmark, which is the exaggerated position when the
-  // student has asked for one. Every figure below still comes from `img`.
-  const at = (id: string): Vec2 => ex?.current.landmarks[id] ?? img.landmarks[id].display;
-  const refAt = (id: string): Vec2 =>
-    ex?.reference?.landmarks[id] ?? ref?.landmarks[id].display ?? at(id);
+  // Where to DRAW a landmark: the projected position of the state the student
+  // dialled in, which is also where every figure below is measured from.
+  const at = (id: string): Vec2 => img.landmarks[id].display;
+  const refAt = (id: string): Vec2 => ref?.landmarks[id].display ?? at(id);
 
   const lmById = useMemo(() => new Map(b.landmarks.map((lm) => [lm.id, lm])), [b]);
   // Movement arrows go on the FOCUSED landmarks only. With a scenario open
@@ -202,16 +192,15 @@ export function Radiograph2D() {
   );
 
   // One pass for both the arrows and the panel rows, so the two cannot
-  // disagree about which landmarks are shown. The threshold is applied to the
-  // DRAWN length rather than to the honest one, which is what lets
-  // exaggeration reveal a movement too small to draw at life size.
+  // disagree about which landmarks are shown, and one threshold decision for
+  // both: a row reading "0.0 cm" beside an arrow with no visible length is two
+  // pieces of furniture saying nothing. The length tested is the one the row
+  // prints, so the panel cannot list a landmark that has no arrow.
   const vectors = movements.flatMap((m) => {
     const lm = lmById.get(m.id);
     if (!lm) return [];
-    const from = refAt(m.id);
-    const to = at(m.id);
-    const drawnCm = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    return drawnCm < MIN_VISIBLE_MOVEMENT_CM ? [] : [{ m, lm, from, to }];
+    if (m.imageCm < MIN_VISIBLE_MOVEMENT_CM) return [];
+    return [{ m, lm, from: refAt(m.id), to: at(m.id) }];
   });
 
   // Bottom edge of the measurement panel's stack, so the movement panel sits
@@ -243,7 +232,7 @@ export function Radiograph2D() {
         <rect x={-W / 2} y={-H / 2} width={W} height={H} fill="#040404" />
         <g clipPath="url(#ir-clip)">
           <g filter="url(#soften)">
-            {(ex?.current.shapes ?? img.shapes).map((s) => (
+            {img.shapes.map((s) => (
               <ShapeView key={s.id} s={s} />
             ))}
           </g>
@@ -400,10 +389,8 @@ export function Radiograph2D() {
             is both shorter and checkable — see src/geometry/movement.ts.
 
             It sits above the measurement panel when that is showing and in
-            its place when it is not, so the two can never overlap. While
-            exaggeration is on there are no figures at all, and the marker
-            that replaces them occupies the same corner. */}
-        {!ex && vectors.length > 0 && (
+            its place when it is not, so the two can never overlap. */}
+        {vectors.length > 0 && (
           <g fontSize={0.95}>
             <rect
               x={-W / 2 + 0.6}
@@ -430,77 +417,29 @@ export function Radiograph2D() {
           </g>
         )}
 
-        {/* Exaggeration marker. Inside the SVG rather than beside it, so it
-            is part of the image: a screenshot of an exaggerated radiograph
-            cannot be separated from the statement that it is one. It stops
-            well short of the right-hand edge rather than spanning the
-            receptor. */}
-        {ex && (
-          <g fontFamily="Helvetica, Arial, sans-serif">
-            <rect
-              x={-W / 2 + 0.6}
-              y={H / 2 - 5.0}
-              width={24}
-              height={3.2}
-              rx={0.3}
-              fill="#4a3000"
-              fillOpacity={0.93}
-              stroke="#e9c46a"
-              strokeWidth={0.15}
-            />
-            {/* One template string rather than JSX children either side of
-                `ex.factor`: two children can be rendered with a separator
-                between them, and then the marker a test greps for is not the
-                marker on screen. */}
-            <text x={-W / 2 + 1.2} y={H / 2 - 3.5} fontSize={1.3} fontWeight={700} fill="#ffd97a">
-              {`EXAGGERATED ×${ex.factor}`}
-            </text>
-            <text x={-W / 2 + 1.2} y={H / 2 - 2.2} fontSize={0.85} fill="#ffeec4">
-              Not to scale — true figures in the Measurements panel
-            </text>
+        {/* 5 cm scale bar. It is the image's one quantitative claim that is
+            not a measured figure — a constant — so an assertion comparing one
+            render's figures against another's cannot see it, and it went
+            unwatched for that reason until an audit found it. The test that
+            names it also counts these three marks, because deleting the label
+            and keeping the ruler is still a ruler. */}
+        <g>
+          <g stroke="#bbb" strokeWidth={0.12}>
+            <line x1={W / 2 - 6.2} y1={H / 2 - 1.2} x2={W / 2 - 1.2} y2={H / 2 - 1.2} />
+            <line x1={W / 2 - 6.2} y1={H / 2 - 1.6} x2={W / 2 - 6.2} y2={H / 2 - 0.8} />
+            <line x1={W / 2 - 1.2} y1={H / 2 - 1.6} x2={W / 2 - 1.2} y2={H / 2 - 0.8} />
           </g>
-        )}
-
-        {/* 5 cm scale bar, and it comes off under exaggeration for the same
-            reason as the measurement overlay above: it is a ruler laid on a
-            drawing that is deliberately not to scale.
-
-            It survived that rule once, because it sits in a different corner
-            and prints a CONSTANT rather than a measured figure — so no test
-            comparing the exaggerated image's figures against the honest
-            image's could ever see it (both print "5 cm at IR"). Found by
-            audit.
-
-            The bar is not simply false while exaggeration is on, which is
-            what makes it worse than a wrong number: the outlines are
-            TRANSLATED rather than resized, so it remains a true statement
-            about the SIZE of a rib while the DISTANCE between two landmarks
-            beside it is drawn 2–5× too large, and nothing on the image says
-            which of the two it is for. "Not to scale" names the problem; it
-            does not take the ruler away. */}
-        {!ex && (
-          <g>
-            <g stroke="#bbb" strokeWidth={0.12}>
-              <line x1={W / 2 - 6.2} y1={H / 2 - 1.2} x2={W / 2 - 1.2} y2={H / 2 - 1.2} />
-              <line x1={W / 2 - 6.2} y1={H / 2 - 1.6} x2={W / 2 - 6.2} y2={H / 2 - 0.8} />
-              <line x1={W / 2 - 1.2} y1={H / 2 - 1.6} x2={W / 2 - 1.2} y2={H / 2 - 0.8} />
-            </g>
-            <text x={W / 2 - 3.7} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
-              5 cm at IR
-            </text>
-          </g>
-        )}
+          <text x={W / 2 - 3.7} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
+            5 cm at IR
+          </text>
+        </g>
       </svg>
       <div className="radiograph-caption">
         {img.convention}
-        {/* What the arrows ARE, which the panel heading does not say and
-            which is still true when the panel is gone under exaggeration.
+        {/* What the arrows ARE, which the panel heading does not say.
             Deliberately not a second telling of the image-vs-room claim: one
             of those, in the panel, where the figures are. */}
         {vectors.length > 0 && " · Arrows run from where each landmark sat in the reference position."}
-        {ex &&
-          ` · Exaggerated ×${ex.factor}: displacement from the error-free projection is drawn` +
-            " that much larger. The angles and every figure the app prints are life size."}
       </div>
     </div>
   );
