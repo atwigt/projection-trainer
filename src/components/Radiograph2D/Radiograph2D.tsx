@@ -17,6 +17,7 @@ import {
   movementPanelLayout,
   scaleBarBand,
 } from "./movementPanelLayout";
+import { type Box, type Placement, fixedFurniture, placeLabels } from "./labelLayout";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
 import { useImage, useReferenceImage } from "../../state/useImage";
@@ -183,6 +184,7 @@ function LandmarkDot({
   dim,
   showLabel,
   fontCm,
+  placement,
 }: {
   lm: Landmark;
   /** Where to draw it: the landmark's projected position on the image. */
@@ -190,29 +192,24 @@ function LandmarkDot({
   dim: boolean;
   showLabel: boolean;
   fontCm: number;
+  /**
+   * Where this label goes, decided for the whole render at once so that two
+   * labels cannot be given the same space — see ./labelLayout.ts. The
+   * component no longer derives an offset itself: a per-label decision cannot
+   * see the other labels, which is exactly how the collisions got in.
+   */
+  placement: Placement | undefined;
 }) {
   const r = lm.hidden ? 0.22 : 0.45;
-  const side = lm.labelSide ?? (p[0] < 0 ? "left" : "right");
-  // Extra distance from the point, in whichever direction `side` chose. Used
-  // to put a row of labels that are wider than their spacing onto two rows.
-  const e = lm.labelDy ?? 0;
-  // The gaps between a point and its text scale with the text, so a smaller
-  // receptor gets a proportionally smaller gap rather than a label adrift.
-  const g = fontCm;
-  const [dx, dy, anchor] =
-    side === "left" ? [-0.8 * g - e, 0.35 * g, "end"]
-    : side === "right" ? [0.8 * g + e, 0.35 * g, "start"]
-    : side === "above" ? [0, -0.9 * g - e, "middle"]
-    : [0, 1.6 * g + e, "middle"];
   return (
     <g opacity={dim ? 0.3 : 1}>
       <circle cx={p[0]} cy={-p[1]} r={r} fill={lm.color} stroke="#fff" strokeWidth={lm.hidden ? 0.05 : 0.1} />
-      {showLabel && !lm.hidden && (
+      {showLabel && !lm.hidden && placement && (
         <text
-          x={p[0] + dx}
-          y={-p[1] + dy}
+          x={p[0] + placement.dx}
+          y={-p[1] + placement.dy}
           fontSize={fontCm}
-          textAnchor={anchor}
+          textAnchor={placement.anchor}
           fill={lm.color}
           stroke="#000"
           strokeWidth={0.25 * fontCm}
@@ -395,6 +392,100 @@ export function Radiograph2D() {
   );
   const movePanelTop = movePanelBottom - movePanel.heightCm;
 
+  /**
+   * WHERE THE LANDMARK LABELS GO, decided for the whole image at once.
+   *
+   * This has to happen here rather than inside `LandmarkDot` because the
+   * decision is not about one label: it is about whether a label shares a
+   * space with another one. A component that can only see its own landmark
+   * cannot answer that, which is why the fixed per-landmark offsets collided
+   * as soon as projection moved the points — see ./labelLayout.ts for the
+   * measurements and for the shape of the rule.
+   *
+   * THE FURNITURE IS PASSED IN AS RESERVED SPACE, not left for a later
+   * discovery. The labels are about to be allowed to move, and the cheapest
+   * way for a label to escape another label is to step onto the scale-bar
+   * caption or into a panel — the same collision this branch already fixed
+   * once in the other direction. Every box below is the rect the component
+   * itself draws a few lines further down, read from the same variable, so
+   * the two cannot disagree about where the furniture is.
+   *
+   * EACH ONE IS THE MEASURED EXTENT, NOT A GENEROUS GUESS, and that matters
+   * more than it looks. A reserved box bigger than the thing it stands for
+   * pushes labels out of space that was never occupied — the first version of
+   * this list gave each edge marker a box 2.75x the width of the letter in it
+   * and let the scale bar claim the whole bottom-right corner, and it moved a
+   * label in 50 of the chest's 60 already-correct states, including one at a
+   * preset with no slider touched. Measured instead, with every extent read
+   * out of Chrome, the same sweep moves nothing in any of the 19 presets at
+   * neutral and nothing outside the slider extremes.
+   */
+  const labelFont = labelFontCm(Math.min(W, H));
+  const receptorBox = { x0: -W / 2, x1: W / 2, y0: -H / 2, y1: H / 2 };
+  const bar = scaleBarBand(W, H, barCaption);
+  // The bar's centre, which its caption is centred on. `scaleBarBand` gives
+  // the leftmost of the two; reflecting that about the centre gives the
+  // rightmost without a second width estimate that could disagree with it.
+  const barCentre = W / 2 - SCALE_BAR.insetCm - SCALE_BAR.lengthCm / 2;
+  const reserved: Box[] = [
+    // The scale bar, the two edge markers and the lateral marker. Shared with
+    // the state-space check rather than restated here — see ./labelLayout.ts.
+    ...fixedFurniture({
+      receptorWidthCm: W,
+      receptorHeightCm: H,
+      scaleBarLeftCm: bar.leftCm,
+      scaleBarTopCm: bar.topCm,
+      scaleBarCentreCm: barCentre,
+      hasLateralMarker: !!img.markers.lateralSide,
+    }),
+    // The panels, which only exist in some states and are sized from values
+    // only this component has.
+    ...(measure && measureLines.length > 0
+      ? [{ x0: -W / 2 + 0.6, x1: -W / 2 + 0.6 + readoutPanelW, y0: measurePanelTop, y1: measurePanelTop + 1.4 * measureLines.length + 0.5 }]
+      : []),
+    // THE MOVEMENT PANEL IS RESERVED TO ITS TEXT, NOT TO ITS RECT.
+    // ./movementPanelLayout.ts deliberately does not shrink a full-width
+    // panel to fit its own rows, and says so in its header: on the chest at
+    // the `both` unit setting the longest row runs slightly past the dark
+    // backing while still being on the film. The rect alone would therefore
+    // under-state where the panel's text is.
+    //
+    // It is NOT what fixed the seven states where `Xiph` was drawn across
+    // "T2 spinous process tip: 6.6 cm" — reserving the text instead of the
+    // rect changed none of them, and measuring rather than reasoning is what
+    // found the real cause: the xiphoid PROJECTS INSIDE the panel in those
+    // states, so no placement was clear and the resolver fell back. That is
+    // fixed in ./labelLayout.ts by choosing the least-overlapping fallback.
+    // This box is still the right one; it just was not the bug.
+    ...(vectors.length > 0
+      ? [
+          {
+            x0: movePanel.xCm,
+            x1: Math.max(movePanel.xCm + movePanel.widthCm, movePanel.textRightCm),
+            y0: movePanelTop,
+            y1: movePanelTop + movePanel.heightCm,
+          },
+        ]
+      : []),
+    ...(warning
+      ? [{ x0: -W / 2 + 1, x1: W / 2 - 1, y0: banner.top, y1: banner.top + bannerHeight(warning.lines.length) }]
+      : []),
+  ];
+  const labelled = b.landmarks.filter((lm) => isShown(lm.id) && !lm.hidden);
+  const labelLayout = placeLabels(
+    labelled.map((lm) => {
+      const q = at(lm.id);
+      return {
+        id: lm.id,
+        text: lm.short,
+        at: [q[0], -q[1]] as const,
+        declaredSide: lm.labelSide,
+        declaredLift: lm.labelDy ?? 0,
+      };
+    }),
+    { receptor: receptorBox, fontCm: labelFont, reserved },
+  );
+
   return (
     <div className="radiograph">
       <svg
@@ -495,7 +586,8 @@ export function Radiograph2D() {
               p={at(lm.id)}
               dim={!isFocus(lm.id)}
               showLabel={showLabels}
-              fontCm={labelFontCm(Math.min(W, H))}
+              fontCm={labelFont}
+              placement={labelLayout.byId.get(lm.id)}
             />
           ))}
         </g>

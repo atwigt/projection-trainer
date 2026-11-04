@@ -251,9 +251,15 @@ const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
     labelSide: "above",
     // And "1st MCP" is about twice as wide as that 2 cm spacing, so one row of
     // five cannot be read whatever is done to it - the first build of these
-    // labels put three of them on top of each other. Even digits are lifted
-    // onto a second row. Found by looking and then measured: the overlap check
-    // in the shot script reads the rendered text boxes out of the browser.
+    // labels put three of them on top of each other. Even digits START on a
+    // second row.
+    //
+    // THIS IS THE OPENING PROPOSAL, NOT THE GUARANTEE. Two rows tuned to the
+    // 2 cm neutral spread collapse when projection pulls the points together:
+    // at rotation -60 the two rows met and `1st MCP` and `2nd MCP` printed as
+    // `2nd MCPMCP`. What keeps them apart in every state is the placement
+    // rule in src/components/Radiograph2D/labelLayout.ts; this lift is what it
+    // tries first, and is why the neutral hand is drawn exactly as it was.
     labelDy: d.n % 2 === 0 ? MCP_LABEL_LIFT : 0,
   });
   const out: Landmark[] = [mk("MCP", "metacarpophalangeal (MCP) joint", "MCP", d.mcp, false)];

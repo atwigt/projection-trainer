@@ -97,6 +97,40 @@ describe("the default is every landmark visible", () => {
       expect(dots(), `${id}: one dot per landmark`).toBe(entry.body.landmarks.length);
     }
   });
+
+  it("draws the label of every labelled landmark, in every reachable state", () => {
+    /**
+     * A GUARD ON THE SEAM THE PLACEMENT RULE OPENED.
+     *
+     * Label positions are now decided for the whole image at once, in
+     * src/components/Radiograph2D/labelLayout.ts, and `LandmarkDot` draws
+     * text only when it was given a placement. The component builds the
+     * placement list from `isShown && !hidden` and the drawing loop filters
+     * on `isShown`, so the two agree today — but if they ever diverge a
+     * label does not move or overlap, it SILENTLY DISAPPEARS, which is a
+     * worse failure than the one being fixed and the kind that no overlap
+     * check can see.
+     *
+     * Checked at the extremes as well as at the default, because that is
+     * where the resolver does its work and therefore where a placement is
+     * most likely to go missing.
+     */
+    const corners: Partial<PositioningState>[] = [
+      {},
+      { yawOffset: -60, lordotic: -30, tilt: 30, crAngle: -40 },
+      { yawOffset: 60, lordotic: 40, tilt: -30, crAngle: 40 },
+    ];
+    for (const [id, entry] of Object.entries(bodyParts)) {
+      const want = entry.body.landmarks.filter((lm) => !lm.hidden).map((lm) => lm.short);
+      expect(want.length, `${id} has labelled landmarks to check`).toBeGreaterThan(0);
+      for (const c of corners) {
+        show(Radiograph2D, { bodyId: id, pos: stateFor(id, c) });
+        const drawn = labels();
+        for (const short of want)
+          expect(drawn, `${id} at ${JSON.stringify(c)}: "${short}" must be drawn`).toContain(short);
+      }
+    }
+  });
 });
 
 describe("hiding a landmark removes it from the radiograph", () => {

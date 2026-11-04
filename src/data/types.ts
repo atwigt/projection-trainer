@@ -59,7 +59,19 @@ export interface Landmark {
   position: Vec3;
   /** Hidden landmarks are used for measurements but drawn small and unlabeled. */
   hidden?: boolean;
-  /** Where the label sits on the image (default: away from the midline). */
+  /**
+   * Where the label PREFERS to sit (default: away from the midline).
+   *
+   * A PREFERENCE, NOT A POSITION, and the difference is the whole of a bug
+   * this app shipped. Both this and `labelDy` used to decide the placement
+   * outright, and both were chosen by looking at one projected configuration;
+   * projection moves the points and these did not move with them, so labels
+   * that read correctly at neutral printed on top of each other as soon as a
+   * slider moved. They are now the FIRST PROPOSAL that
+   * src/components/Radiograph2D/labelLayout.ts tries, and it keeps them
+   * whenever nothing collides - so a render that was already correct is
+   * unchanged - and overrides them when something does.
+   */
   labelSide?: "left" | "right" | "above" | "below";
   /**
    * Extra distance from the point to its label, image cm, in the direction
@@ -68,8 +80,15 @@ export interface Landmark {
    * It exists for a row of landmarks too close together for their text: the
    * five MCP joints sit about 2 cm apart on an 18 cm image and their labels
    * are about twice that wide, so no single row of them can be read. Lifting
-   * alternate ones puts them on two rows. Measured in a browser rather than
-   * judged by eye - see the overlap check in the shot script.
+   * alternate ones starts them on two rows.
+   *
+   * The measurement that justified the number is re-runnable:
+   * `node tools/labelSweep.mjs dist`, which drives the built app in Chrome.
+   * The previous version of this comment pointed at "the overlap check in the
+   * shot script", and that script was in nobody's repository - so the
+   * constant could not be re-checked when the thing it was measured against
+   * changed, which is how it came to be carried into states it had never been
+   * tested in.
    */
   labelDy?: number;
 }
