@@ -27,6 +27,7 @@
  * green throughout, because none of that is visible without looking.
  */
 import type { ImageResult } from "./image";
+import { lengthToken } from "./units";
 
 /**
  * Displacement below which an arrow is not drawn, cm on the image.
@@ -74,10 +75,27 @@ export function landmarkMovements(
 }
 
 /**
- * The figure for one row. One decimal, as every other readout in this app.
- * It carries no qualifier of its own; `MOVEMENT_HEADING` is the qualifier,
- * and the rule is that this never appears without it.
+ * The figure for one row, as a LENGTH TOKEN for `expandLengths` to write out
+ * in the reader's chosen units. One decimal once expanded, as every other
+ * readout in this app. It carries no qualifier of its own; `MOVEMENT_HEADING`
+ * is the qualifier, and the rule is that this never appears without it.
+ *
+ * WHY A TOKEN RATHER THAN A `units` ARGUMENT. This figure is a live readout
+ * rebuilt every render, so it COULD take the unit as a parameter — the reason
+ * `units.ts` gives for tokens is scenario prose that is built once, long
+ * before it is displayed. Two things decide it the other way.
+ *
+ * The first is this module's own rule, stated at the top: what the number
+ * means is a property of the measurement and not of the view. A `units`
+ * parameter here would make the geometry module responsible for how a length
+ * is written, which is the thing `measurementText.ts` deliberately does not
+ * do either — `offsetShort`, the other on-image readout, is a token too.
+ *
+ * The second is rounding. `toFixed(1)` and then converting would round twice;
+ * the token carries six decimals and is rounded exactly once, at render, in
+ * whichever unit was asked for. `tests/units.test.ts` pins that property for
+ * every token in the app, so this inherits it rather than restating it.
  */
 export function movementFigure(m: LandmarkMovement): string {
-  return `${m.imageCm.toFixed(1)} cm`;
+  return lengthToken(m.imageCm);
 }

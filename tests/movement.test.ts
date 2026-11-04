@@ -30,6 +30,7 @@ const { Radiograph2D } = await import("../src/components/Radiograph2D/Radiograph
 const { computeImage } = await import("../src/geometry/image");
 const { MIN_VISIBLE_MOVEMENT_CM, MOVEMENT_HEADING, landmarkMovements, movementFigure } =
   await import("../src/geometry/movement");
+const { UNIT_CHOICES, expandLengths, hasLengthToken } = await import("../src/geometry/units");
 const { useStore } = await import("../src/state/store");
 
 const chest = bodyParts.chest;
@@ -47,6 +48,13 @@ const render = () => renderToStaticMarkup(createElement(Radiograph2D));
 const rows = (markup: string): string[] => {
   const t = text(markup);
   return chest.body.landmarks.filter((lm) => t.includes(`${lm.label}:`)).map((lm) => lm.id);
+};
+/** Every movement row's figure, whatever unit it is written in. */
+const figuresAnyUnit = (markup: string): string[] => {
+  const t = text(markup);
+  return chest.body.landmarks
+    .map((lm) => t.match(new RegExp(`${lm.label.replace(/[()]/g, "\\$&")}: ([^A-Z]*?\\b(?:cm|in))`)))
+    .flatMap((m) => (m ? [m[1]] : []));
 };
 /** Every movement figure the image prints. */
 const figures = (markup: string): string[] => {
@@ -111,20 +119,51 @@ describe("landmarkMovements", () => {
 });
 
 describe("movementFigure", () => {
+  // It returns a LENGTH TOKEN, which the view expands in the reader's chosen
+  // units. Every assertion here is therefore on the expansion: the token is
+  // the transport, and what a student reads is what is being pinned.
+  const cm = (imageCm: number) => expandLengths(movementFigure({ id: "x", imageCm }), "cm");
+
   it("is a figure and nothing else, in every form it can produce", () => {
-    for (const imageCm of [0, 0.04, 0.25, 1.449, 9.96, 37.5, 1234.5])
-      expect(movementFigure({ id: "x", imageCm })).toMatch(/^\d+\.\d+ cm$/);
+    for (const imageCm of [0, 0.04, 0.25, 1.449, 9.96, 37.5, 1234.5]) {
+      expect(movementFigure({ id: "x", imageCm }), "a token, not a written length").toSatisfy(
+        hasLengthToken,
+      );
+      expect(cm(imageCm)).toMatch(/^\d+\.\d+ cm$/);
+    }
+  });
+
+  it("is written in whatever units the reader asked for", () => {
+    // The defect this merge introduced and the reason the token exists: the
+    // figures panel was the one length on the image still printing cm while
+    // every other readout beside it honoured the setting.
+    expect(expandLengths(movementFigure({ id: "x", imageCm: 2.54 }), "cm")).toBe("2.5 cm");
+    expect(expandLengths(movementFigure({ id: "x", imageCm: 2.54 }), "in")).toBe("1.0 in");
+    expect(expandLengths(movementFigure({ id: "x", imageCm: 2.54 }), "both")).toBe("2.5 cm · 1.0 in");
+  });
+
+  it("rounds once, not twice, on the way to inches", () => {
+    // 1.27 cm is exactly 0.5 in. Rounding to one decimal in cm FIRST gives
+    // 1.3 cm, which is 0.512 in and still prints "0.5" — so the cheap version
+    // passes here. 0.0635 cm is the case that separates them: one round gives
+    // "0.0 in", a cm round first gives 0.1 cm and then "0.0 in" as well, so
+    // the value that actually discriminates is checked against a single
+    // toFixed on the true inch value rather than against a literal.
+    for (const imageCm of [0.0635, 1.27, 3.17, 9.96, 1234.5])
+      expect(expandLengths(movementFigure({ id: "x", imageCm }), "in"), `${imageCm} cm`).toBe(
+        `${(imageCm / 2.54).toFixed(1)} in`,
+      );
   });
 
   it("rounds to one decimal, as the other readouts do", () => {
-    expect(movementFigure({ id: "x", imageCm: 1.449 })).toBe("1.4 cm");
-    expect(movementFigure({ id: "x", imageCm: 1.451 })).toBe("1.5 cm");
+    expect(cm(1.449)).toBe("1.4 cm");
+    expect(cm(1.451)).toBe("1.5 cm");
     // Written as 1.451 and not 1.45 on purpose, and this is the record of
     // why: the nearest double to 1.45 is 1.44999999999999995559, so
     // `toFixed(1)` gives "1.4" and a test asserting "1.5" for it would be
     // asserting arithmetic that does not happen. Pinned rather than hidden,
     // because the same is true of every one-decimal readout in this app.
-    expect(movementFigure({ id: "x", imageCm: 1.45 })).toBe("1.4 cm");
+    expect(cm(1.45)).toBe("1.4 cm");
   });
 
   it("says nothing on its own about what the figure measures", () => {
@@ -132,7 +171,7 @@ describe("movementFigure", () => {
     // printed once over the rows rather than fifteen characters at a time on
     // every arrow, which was measured in a browser to be unreadable. The
     // test that the two always appear together is in the render block below.
-    expect(movementFigure({ id: "x", imageCm: 1.2 })).not.toContain("image");
+    expect(cm(1.2)).not.toContain("image");
     expect(MOVEMENT_HEADING).toContain("on the image");
     expect(MOVEMENT_HEADING).toContain("not through the room");
   });
@@ -178,7 +217,7 @@ describe("the arrows as drawn", () => {
     const markup = render();
     for (const m of moves) {
       const lm = chest.body.landmarks.find((l) => l.id === m.id)!;
-      expect(text(markup)).toContain(`${lm.label}: ${movementFigure(m)}`);
+      expect(text(markup)).toContain(`${lm.label}: ${expandLengths(movementFigure(m), "cm")}`);
     }
   });
 
@@ -211,6 +250,69 @@ describe("the arrows as drawn", () => {
     // And the ghost rings are still there, so the trail has not been turned
     // off — only the arrows that would have had no length.
     expect(render()).toContain("stroke-dasharray");
+  });
+
+  it("prints its figures in the units the reader chose", () => {
+    // THE MERGE DEFECT. The figures panel arrived on `main` after this branch
+    // was cut, so it was the one length on the image still written in cm
+    // while the measurement overlay and the scale bar beside it honoured the
+    // setting. A student reading inches was shown centimetres, unlabelled as
+    // such, in a teaching app.
+    const ref = computeImage(chest.body, pos({}));
+    const now = computeImage(chest.body, pos({ yawOffset: 30 }));
+    const moves = landmarkMovements(chest.body.rayLandmarks, now, ref);
+    expect(moves.length, "premise: three landmarks move far enough to print").toBe(3);
+
+    for (const u of UNIT_CHOICES.map((c) => c.id)) {
+      withTrail({ yawOffset: 30 }, { units: u });
+      const t = text(render());
+      for (const m of moves) {
+        const lm = chest.body.landmarks.find((l) => l.id === m.id)!;
+        // The expected string is built from the geometry and the formatter,
+        // not read back out of the render.
+        expect(t, `${lm.id} in ${u}`).toContain(
+          `${lm.label}: ${expandLengths(movementFigure(m), u)}`,
+        );
+      }
+      expect(t, `heading in ${u}`).toContain(MOVEMENT_HEADING);
+    }
+  });
+
+  it("is unchanged in centimetres, which is what the class is reading", () => {
+    // The merge contract: a student who never opens the units control sees
+    // exactly what they saw. Compared against the OLD implementation written
+    // out here — `imageCm.toFixed(1)` plus " cm" — rather than against this
+    // branch's own output.
+    const ref = computeImage(chest.body, pos({}));
+    const now = computeImage(chest.body, pos({ yawOffset: 30 }));
+    withTrail({ yawOffset: 30 }, { units: "cm" });
+    const t = text(render());
+    for (const m of landmarkMovements(chest.body.rayLandmarks, now, ref)) {
+      const lm = chest.body.landmarks.find((l) => l.id === m.id)!;
+      expect(t, lm.id).toContain(`${lm.label}: ${m.imageCm.toFixed(1)} cm`);
+    }
+  });
+
+  it("leaves no length anywhere on the image in the unit that was not asked for", () => {
+    // The class check rather than the instance. The figures panel was the
+    // member that was wrong; this fails on the NEXT on-image readout that
+    // forgets the setting, which is the failure mode that produced this one.
+    for (const [u, forbidden, why] of [
+      ["in", /\d\s*cm\b/, "centimetres on an inches image"],
+      ["cm", /\d\s*in\b/, "inches on a centimetres image"],
+    ] as const) {
+      withTrail({ yawOffset: 30 }, { units: u });
+      const t = text(render());
+      expect(figuresAnyUnit(render()).length, `premise: ${u} render prints figures at all`)
+        .toBeGreaterThan(0);
+      expect(t.match(forbidden), `${why}: ${t}`).toBeNull();
+    }
+    // And `both` really does print both, so the two rules above are not
+    // passing because the image stopped printing lengths.
+    withTrail({ yawOffset: 30 }, { units: "both" });
+    const t = text(render());
+    expect(t).toMatch(/\d\s*cm\b/);
+    expect(t).toMatch(/\d\s*in\b/);
   });
 
   it("says in the caption what the arrows are, without restating the figure's claim", () => {

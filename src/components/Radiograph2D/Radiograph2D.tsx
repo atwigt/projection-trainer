@@ -322,6 +322,15 @@ export function Radiograph2D() {
   // this feature adds no third notion of "the interesting ones". Drawing an
   // arrow per landmark instead gives this chest ten of them, which is the
   // state tests/movement.test.ts exists to keep it out of.
+  //
+  // TWO DIFFERENT "HIDDEN"S GATE THIS, and both have to. `lm.hidden` is the
+  // PART's declaration that a landmark is a minor point — drawn small, never
+  // labelled — and it was always checked here. `hiddenLandmarks` is the
+  // STUDENT's own per-landmark switch, which arrived on this branch after the
+  // arrows were written on `main`, so nothing connected the two. Without it a
+  // landmark switched off keeps its arrow and its figure row: no dot, no
+  // ghost ring, and an arrow pointing at nothing with the full name of the
+  // thing that is not there printed underneath.
   const movements = useMemo(
     () =>
       ref
@@ -578,7 +587,7 @@ export function Radiograph2D() {
                 y={movePanelTop + MOVE_PANEL.head + MOVE_PANEL.row * (i + 1) - 0.35}
                 fill={v.lm.color}
               >
-                {`${v.lm.label}: ${movementFigure(v.m)}`}
+                {`${v.lm.label}: ${expandLengths(movementFigure(v.m), units)}`}
               </text>
             ))}
           </g>
