@@ -10,6 +10,7 @@ import {
   movementFigure,
 } from "../../geometry/movement";
 import { expandLengths, formatLength } from "../../geometry/units";
+import { MOVE_PANEL_BASE, movementPanelLayout } from "./movementPanelLayout";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
 import { useImage, useReferenceImage } from "../../state/useImage";
@@ -97,11 +98,8 @@ function HighlightShape({ s }: { s: Shape2D }) {
 const BANNER = { offsetTop: 4.6, titleGap: 2.5, firstLineGap: 4.3, lineHeight: 1.25, padBottom: 0.6 };
 
 /**
- * Length of the scale bar, image cm.
- *
- * The bar is DRAWN from this and its caption is WRITTEN from this, so the two
- * cannot drift apart. It used to be a 5 in the caption and a 6.2-minus-1.2 in
- * the geometry, which agreed only as long as nobody touched either.
+ * Length of the scale bar, image cm. The bar is DRAWN from this and its
+ * caption is WRITTEN from this, so the two cannot drift apart.
  */
 const SCALE_BAR_CM = 5;
 /** Inset of the bar's right-hand end from the right edge of the receptor. */
@@ -129,8 +127,9 @@ const SCALE_BAR_INSET_CM = 1.2;
  */
 const READOUT = { FONT_CM: 0.95, CHAR_CM: 0.52, PAD_CM: 1, MIN_W: 24 };
 
-/** Layout of the movement-figures panel, in image cm. */
-const MOVE_PANEL = { head: 1.6, row: 1.4, pad: 0.5, gap: 0.4 };
+// The movement panel's sizing lives in ./movementPanelLayout.ts, because it
+// has to be computed from the receptor and the strings rather than written
+// down, and because a test has to be able to call it.
 
 function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   const dx = to[0] - from[0];
@@ -362,9 +361,16 @@ export function Radiograph2D() {
   // from the measurement panel's own layout rather than from a constant, so
   // adding a measurement cannot push one over the other.
   const measurePanelTop = H / 2 - 1.2 - 1.4 * measureLines.length;
-  const movePanelBottom = measure ? measurePanelTop - MOVE_PANEL.gap : H / 2 - 1.0;
-  const movePanelTop =
-    movePanelBottom - (MOVE_PANEL.head + MOVE_PANEL.row * vectors.length + MOVE_PANEL.pad);
+  // The rows are built before the panel is laid out, because the panel is
+  // sized from them: the strings decide the width and the text scale, not the
+  // other way round.
+  const moveRows = vectors.map(
+    (v) => `${v.lm.label}: ${expandLengths(movementFigure(v.m), units)}`,
+  );
+  const movePanel = movementPanelLayout(W, MOVEMENT_HEADING, moveRows);
+
+  const movePanelBottom = measure ? measurePanelTop - MOVE_PANEL_BASE.gapCm : H / 2 - 1.0;
+  const movePanelTop = movePanelBottom - movePanel.heightCm;
 
   return (
     <div className="radiograph">
@@ -569,27 +575,38 @@ export function Radiograph2D() {
             It sits above the measurement panel when that is showing and in
             its place when it is not, so the two can never overlap. */}
         {vectors.length > 0 && (
-          <g fontSize={0.95}>
+          <g fontSize={movePanel.fontCm}>
             <rect
-              x={-W / 2 + 0.6}
+              x={movePanel.xCm}
               y={movePanelTop}
-              width={24}
-              height={MOVE_PANEL.head + MOVE_PANEL.row * vectors.length + MOVE_PANEL.pad}
+              width={movePanel.widthCm}
+              height={movePanel.heightCm}
               rx={0.3}
               fill="#000"
               fillOpacity={0.55}
             />
-            <text x={-W / 2 + 1.1} y={movePanelTop + 1.2} fill="#c3ccd4" fontSize={0.85} fontWeight={600}>
+            <text
+              x={movePanel.textXCm}
+              y={movePanelTop + movePanel.headingBaselineCm}
+              fill="#c3ccd4"
+              fontSize={movePanel.headingFontCm}
+              fontWeight={600}
+            >
               {MOVEMENT_HEADING}
             </text>
             {vectors.map((v, i) => (
               <text
                 key={v.m.id}
-                x={-W / 2 + 1.1}
-                y={movePanelTop + MOVE_PANEL.head + MOVE_PANEL.row * (i + 1) - 0.35}
+                x={movePanel.textXCm}
+                y={
+                  movePanelTop +
+                  movePanel.headCm +
+                  movePanel.rowCm * (i + 1) -
+                  movePanel.rowBaselineCm
+                }
                 fill={v.lm.color}
               >
-                {`${v.lm.label}: ${expandLengths(movementFigure(v.m), units)}`}
+                {moveRows[i]}
               </text>
             ))}
           </g>
@@ -618,7 +635,13 @@ export function Radiograph2D() {
           <line x1={barLeft} y1={H / 2 - 1.6} x2={barLeft} y2={H / 2 - 0.8} />
           <line x1={barRight} y1={H / 2 - 1.6} x2={barRight} y2={H / 2 - 0.8} />
         </g>
-        <text x={(barLeft + barRight) / 2} y={H / 2 - 1.7} fontSize={0.8} fill="#bbb" textAnchor="middle">
+        <text
+          x={(barLeft + barRight) / 2}
+          y={H / 2 - 1.7}
+          fontSize={0.8}
+          fill="#bbb"
+          textAnchor="middle"
+        >
           {formatLength(SCALE_BAR_CM, "cm", units, 0)} at IR
         </text>
       </svg>
