@@ -250,6 +250,120 @@ describe("hiding a landmark cannot move a measurement", () => {
   }
 });
 
+describe("hiding a landmark takes its movement arrow and its figure row", () => {
+  /**
+   * `show()` leaves the trail off, so nothing it renders has arrows. This
+   * turns the trail on by pointing the reference at a different pose, which
+   * is what a student does with the Trail toggle after moving.
+   */
+  const withTrail = (hidden: string[] = []) => {
+    act(() => {
+      useStore.setState((s) => ({
+        bodyId: "chest",
+        pos: { ...initial.pos, yawOffset: 30 },
+        reference: { ...initial.pos },
+        hiddenLandmarks: hidden,
+        units: s.units,
+      }));
+    });
+    act(() => root.render(createElement(Radiograph2D)));
+    return (host.textContent ?? "").replace(/\s+/g, " ").trim();
+  };
+  /**
+   * The arrows, counted by the stroke width of their shafts — a shape check,
+   * worth exactly that, and the same one tests/movement.test.ts uses. The
+   * premise assertions below are what stop it quietly counting zero.
+   */
+  const arrows = () => host.querySelectorAll('line[stroke-width="0.16"]').length;
+  const chest = bodyParts.chest.body;
+  const rowsFor = (t: string) =>
+    chest.landmarks.filter((lm) => t.includes(`${lm.label}:`)).map((lm) => lm.id);
+
+  it("draws one arrow and one row per ray landmark when nothing is hidden", () => {
+    // The premise every assertion below rests on.
+    const t = withTrail();
+    expect(chest.rayLandmarks.length).toBe(3);
+    expect(arrows(), "three arrows").toBe(3);
+    expect(rowsFor(t).sort()).toEqual([...chest.rayLandmarks].sort());
+  });
+
+  it("drops the arrow and the row of a landmark that was switched off", () => {
+    // THE MERGE DEFECT. The arrows arrived on `main` after this branch was
+    // cut and consulted only the PART's `hidden` flag, never the student's
+    // set. Measured before the fix: hiding both SC joints left all three
+    // arrows drawn and all three rows printed, over an image with no dot and
+    // no ghost ring for either of them — an arrow pointing at nothing, with
+    // the full name of the thing that is not there printed underneath.
+    const t = withTrail(["rSC"]);
+    expect(arrows()).toBe(2);
+    expect(rowsFor(t)).not.toContain("rSC");
+    // The other two are untouched, so this is not a render that lost them all.
+    expect(rowsFor(t).sort()).toEqual(["lSC", "spT2"]);
+  });
+
+  it("removes the panel, its heading and the caption when all of them are off", () => {
+    const t = withTrail([...chest.rayLandmarks]);
+    expect(arrows()).toBe(0);
+    expect(rowsFor(t)).toEqual([]);
+    expect(t, "no heading over no figures").not.toContain("Movement on the image");
+    expect(t, "and nothing left to describe").not.toContain("Arrows run from");
+  });
+
+  it("is keyed on which landmark was hidden, not on anything being hidden", () => {
+    // The opposite direction. A fix that dropped every arrow as soon as the
+    // hidden set was non-empty would pass both tests above. `heartApex` is
+    // not a ray landmark, so switching it off must leave all three alone.
+    expect(chest.rayLandmarks).not.toContain("heartApex");
+    const t = withTrail(["heartApex"]);
+    expect(arrows()).toBe(3);
+    expect(rowsFor(t).sort()).toEqual([...chest.rayLandmarks].sort());
+  });
+
+  it("updates the arrows when the switch is the only thing that changed", () => {
+    // The memo that filters these landmarks is keyed on `hiddenLandmarks`,
+    // and the four tests above cannot see whether it is: each of them builds
+    // a fresh `pos` object, which recomputes the image and invalidates the
+    // memo whatever its key list says. Measured — dropping `hiddenLandmarks`
+    // from the dependency list leaves all four of them green.
+    //
+    // So this one changes NOTHING ELSE. Same pos object, same reference
+    // object, same mounted root; only the student's switch moves, which is
+    // exactly what happens when they click the checkbox. A stale memo would
+    // leave the arrow on screen until something unrelated nudged it.
+    const pos = { ...initial.pos, yawOffset: 30 };
+    const reference = { ...initial.pos };
+    act(() => useStore.setState({ bodyId: "chest", pos, reference, hiddenLandmarks: [] }));
+    act(() => root.render(createElement(Radiograph2D)));
+    expect(arrows(), "premise: three arrows before the click").toBe(3);
+
+    act(() => useStore.getState().toggleLandmarkVisible("rSC"));
+    expect(useStore.getState().pos, "premise: nothing but the switch moved").toBe(pos);
+    expect(useStore.getState().reference, "premise: nothing but the switch moved").toBe(reference);
+    expect(arrows(), "the arrow goes on the click, not on the next unrelated change").toBe(2);
+
+    act(() => useStore.getState().toggleLandmarkVisible("rSC"));
+    expect(arrows(), "and comes back").toBe(3);
+  });
+
+  it("does not move the arrows that remain", () => {
+    // The property this file exists for, extended to the arrows: hiding is a
+    // display choice and must not change where anything else is drawn.
+    withTrail();
+    const before = [...host.querySelectorAll('line[stroke-width="0.16"]')]
+      .map((n) => `${n.getAttribute("x1")},${n.getAttribute("y1")}→${n.getAttribute("x2")},${n.getAttribute("y2")}`);
+    withTrail(["rSC"]);
+    const after = [...host.querySelectorAll('line[stroke-width="0.16"]')]
+      .map((n) => `${n.getAttribute("x1")},${n.getAttribute("y1")}→${n.getAttribute("x2")},${n.getAttribute("y2")}`);
+    expect(before.length, "premise: three before").toBe(3);
+    expect(after.length, "premise: two after").toBe(2);
+    // The arrows follow `rayLandmarks` order, so dropping the first-listed
+    // one drops index 0. Stated as a premise rather than left implicit in the
+    // filter below, which would otherwise rot the day the list is reordered.
+    expect(chest.rayLandmarks[0], "premise: rSC is the first arrow").toBe("rSC");
+    expect(after, "the survivors are drawn exactly where they were").toEqual(before.slice(1));
+  });
+});
+
 describe("the hidden set is scoped to the part", () => {
   it("is cleared when the body part changes, so no stale id can survive", () => {
     // A chest rib id means nothing on a hand, and a stale entry would be a

@@ -335,12 +335,14 @@ export function Radiograph2D() {
     () =>
       ref
         ? landmarkMovements(
-            (focus ?? b.rayLandmarks).filter((id) => lmById.get(id)?.hidden !== true),
+            (focus ?? b.rayLandmarks).filter(
+              (id) => lmById.get(id)?.hidden !== true && !hiddenLandmarks.includes(id),
+            ),
             img,
             ref,
           )
         : [],
-    [ref, focus, b, lmById, img],
+    [ref, focus, b, lmById, img, hiddenLandmarks],
   );
 
   // One pass for both the arrows and the panel rows, so the two cannot
