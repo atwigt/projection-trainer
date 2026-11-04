@@ -10,7 +10,13 @@ import {
   movementFigure,
 } from "../../geometry/movement";
 import { expandLengths, formatLength } from "../../geometry/units";
-import { MOVE_PANEL_BASE, movementPanelLayout } from "./movementPanelLayout";
+import {
+  MOVE_PANEL_BASE,
+  SCALE_BAR,
+  movementPanelBottomCm,
+  movementPanelLayout,
+  scaleBarBand,
+} from "./movementPanelLayout";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
 import { useImage, useReferenceImage } from "../../state/useImage";
@@ -97,13 +103,11 @@ function HighlightShape({ s }: { s: Shape2D }) {
  */
 const BANNER = { offsetTop: 4.6, titleGap: 2.5, firstLineGap: 4.3, lineHeight: 1.25, padBottom: 0.6 };
 
-/**
- * Length of the scale bar, image cm. The bar is DRAWN from this and its
- * caption is WRITTEN from this, so the two cannot drift apart.
- */
-const SCALE_BAR_CM = 5;
-/** Inset of the bar's right-hand end from the right edge of the receptor. */
-const SCALE_BAR_INSET_CM = 1.2;
+// The scale bar's geometry lives in ./movementPanelLayout.ts, because the
+// movement panel has to stay off it and a second copy here would be a second
+// copy that drifts. The bar is DRAWN from those numbers and its caption is
+// WRITTEN from them, so the two cannot disagree: it used to be a 5 in the
+// caption against a 6.2-minus-1.2 in the lines.
 
 /**
  * The measurement readout drawn at the bottom-left of the image, and the
@@ -280,8 +284,8 @@ export function Radiograph2D() {
       ) + READOUT.PAD_CM,
     ),
   );
-  const barRight = W / 2 - SCALE_BAR_INSET_CM;
-  const barLeft = barRight - SCALE_BAR_CM;
+  const barRight = W / 2 - SCALE_BAR.insetCm;
+  const barLeft = barRight - SCALE_BAR.lengthCm;
   const warning = geometryWarning(img.geometryCheck);
   const banner = {
     top: -H / 2 + BANNER.offsetTop,
@@ -369,7 +373,26 @@ export function Radiograph2D() {
   );
   const movePanel = movementPanelLayout(W, MOVEMENT_HEADING, moveRows);
 
-  const movePanelBottom = measure ? measurePanelTop - MOVE_PANEL_BASE.gapCm : H / 2 - 1.0;
+  // KEEPING THE PANEL OFF THE SCALE BAR, and only when it would land on it.
+  //
+  // The two live in opposite bottom corners, which is why they never met on
+  // the chest. On an 18 cm receptor the panel reaches most of the way across
+  // and the bottom row is drawn straight through "5 cm at IR" — found by
+  // looking at the built app, with every horizontal measurement already
+  // passing, because an extent check against the receptor cannot see two
+  // things sharing a space inside it.
+  //
+  // Lifting the panel unconditionally would move it on the chest, where
+  // there is no collision to fix. So the lift is conditional on the two
+  // actually overlapping, which makes the parts that already read correctly
+  // unchanged by construction rather than by inspection.
+  const barCaption = `${formatLength(SCALE_BAR.lengthCm, "cm", units, 0)} at IR`;
+  const naturalBottom = measure ? measurePanelTop - MOVE_PANEL_BASE.gapCm : H / 2 - 1.0;
+  const movePanelBottom = movementPanelBottomCm(
+    naturalBottom,
+    movePanel.xCm + movePanel.widthCm,
+    scaleBarBand(W, H, barCaption),
+  );
   const movePanelTop = movePanelBottom - movePanel.heightCm;
 
   return (
@@ -623,7 +646,8 @@ export function Radiograph2D() {
             deleting the label and keeping the ruler is still a ruler.
 
             From this branch: the geometry and the caption are both derived
-            from `SCALE_BAR_CM`, which `main`'s literals were not — a 5 in
+            from one place (see ./movementPanelLayout.ts), which `main`'s
+            literals were not — a 5 in
             the caption against a 6.2-minus-1.2 in the lines agreed only as
             long as nobody touched either. And the BAR stays 5 cm whatever
             the units, because it is a fixed distance at the receptor and
@@ -637,12 +661,12 @@ export function Radiograph2D() {
         </g>
         <text
           x={(barLeft + barRight) / 2}
-          y={H / 2 - 1.7}
-          fontSize={0.8}
+          y={H / 2 - SCALE_BAR.captionDyCm}
+          fontSize={SCALE_BAR.captionFontCm}
           fill="#bbb"
           textAnchor="middle"
         >
-          {formatLength(SCALE_BAR_CM, "cm", units, 0)} at IR
+          {barCaption}
         </text>
       </svg>
       <div className="radiograph-caption">

@@ -8,13 +8,16 @@ import {
   HEADING_CHAR_ADVANCE,
   MOVE_PANEL_BASE,
   ROW_CHAR_ADVANCE,
+  SCALE_BAR,
+  movementPanelBottomCm,
   movementPanelLayout,
+  scaleBarBand,
 } from "../src/components/Radiograph2D/movementPanelLayout";
 import { bodyParts } from "../src/data/bodyParts";
 import type { PositioningState } from "../src/data/types";
 import { computeImage } from "../src/geometry/image";
 import { MIN_VISIBLE_MOVEMENT_CM, MOVEMENT_HEADING, landmarkMovements, movementFigure } from "../src/geometry/movement";
-import { UNIT_CHOICES, expandLengths, type Units } from "../src/geometry/units";
+import { UNIT_CHOICES, expandLengths, formatLength, type Units } from "../src/geometry/units";
 import { useStore } from "../src/state/store";
 
 /**
@@ -213,6 +216,47 @@ describe("every line stays inside the receptor, on every part and unit", () => {
         expect(ratio, `${id}/${u}: text is ${(ratio * 100).toFixed(0)}% of the reference size`)
           .toBeGreaterThanOrEqual(FLOOR);
       }
+  });
+});
+
+describe("the panel never lands on the scale bar", () => {
+  // FOUND BY LOOKING, with every horizontal measurement already passing. The
+  // panel and the bar sit in opposite bottom corners and never met on the
+  // 35 cm chest film; on the 18 cm hand film the panel reaches most of the
+  // way across and the bottom row was drawn straight through "5 cm at IR".
+  // An extent check against the receptor cannot see two things sharing a
+  // space INSIDE it, which is why this is its own property.
+  const caption = (u: Units) => `${formatLength(SCALE_BAR.lengthCm, "cm", u, 0)} at IR`;
+
+  it("clears the bar's band on every part and unit", () => {
+    for (const id of PART_IDS) {
+      const b = bodyParts[id].body;
+      for (const u of ALL_UNITS) {
+        const L = movementPanelLayout(b.ir.widthCm, MOVEMENT_HEADING, reachableRows(id, u));
+        const bar = scaleBarBand(b.ir.widthCm, b.ir.heightCm, caption(u));
+        const natural = b.ir.heightCm / 2 - 1.0;
+        const bottom = movementPanelBottomCm(natural, L.xCm + L.widthCm, bar);
+        const overlapsHorizontally = L.xCm + L.widthCm > bar.leftCm;
+        if (overlapsHorizontally)
+          expect(bottom, `${id}/${u}: panel bottom is inside the scale bar's band`)
+            .toBeLessThanOrEqual(bar.topCm);
+        else
+          expect(bottom, `${id}/${u}: lifted when it did not need to be`).toBe(natural);
+      }
+    }
+  });
+
+  it("exercises both branches, so neither is asserted blind", () => {
+    const seen = new Set<boolean>();
+    for (const id of PART_IDS) {
+      const b = bodyParts[id].body;
+      for (const u of ALL_UNITS) {
+        const L = movementPanelLayout(b.ir.widthCm, MOVEMENT_HEADING, reachableRows(id, u));
+        seen.add(L.xCm + L.widthCm > scaleBarBand(b.ir.widthCm, b.ir.heightCm, caption(u)).leftCm);
+      }
+    }
+    expect([...seen].sort(), "registry must contain a part that clashes and one that does not")
+      .toEqual([false, true]);
   });
 });
 

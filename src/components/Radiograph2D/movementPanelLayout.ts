@@ -199,3 +199,69 @@ export function movementPanelLayout(
   };
 }
 
+/**
+ * The region the 5 cm scale bar and its caption occupy, in image cm.
+ *
+ * It lives here rather than in the component because the movement panel has
+ * to stay off it, and a second copy of this geometry next to the panel code
+ * is a second copy that will eventually disagree with the bar that is
+ * actually drawn.
+ */
+export const SCALE_BAR = {
+  lengthCm: 5,
+  /** Inset of the bar's right-hand end from the right edge of the receptor. */
+  insetCm: 1.2,
+  /** Caption baseline above the receptor's bottom edge. */
+  captionDyCm: 1.7,
+  captionFontCm: 0.8,
+} as const;
+
+export interface ScaleBarBand {
+  /** Leftmost extent of the bar or its caption, whichever reaches further. */
+  leftCm: number;
+  /** Top of the caption's box. */
+  topCm: number;
+}
+
+export function scaleBarBand(
+  receptorWidthCm: number,
+  receptorHeightCm: number,
+  caption: string,
+): ScaleBarBand {
+  const right = receptorWidthCm / 2 - SCALE_BAR.insetCm;
+  const left = right - SCALE_BAR.lengthCm;
+  // The caption is centred on the bar and can be wider than it, so the band
+  // to avoid is whichever of the two reaches further left.
+  const captionHalf = textWidthCm(caption, SCALE_BAR.captionFontCm, ROW_CHAR_ADVANCE) / 2;
+  return {
+    leftCm: Math.min(left, (left + right) / 2 - captionHalf),
+    // One font height above the baseline is the box top, which matches what
+    // getBBox reports for it to the centimetre.
+    topCm: receptorHeightCm / 2 - SCALE_BAR.captionDyCm - SCALE_BAR.captionFontCm,
+  };
+}
+
+/**
+ * Where the panel's bottom edge goes.
+ *
+ * `naturalBottomCm` is where it has always sat — above the measurement
+ * readout when that is showing, at the bottom of the receptor when it is not.
+ * The only thing added here is that it is LIFTED CLEAR OF THE SCALE BAR when,
+ * and only when, the two would overlap.
+ *
+ * The condition matters as much as the lift. The panel and the bar sit in
+ * opposite bottom corners and never met on a 35 cm chest film; on an 18 cm
+ * one the panel reaches most of the way across and the bottom row is drawn
+ * straight through "5 cm at IR". Lifting unconditionally would move the panel
+ * on parts where there is nothing to fix, so the parts that already read
+ * correctly are untouched by construction.
+ */
+export function movementPanelBottomCm(
+  naturalBottomCm: number,
+  panelRightCm: number,
+  bar: ScaleBarBand,
+  gapCm: number = MOVE_PANEL_BASE.gapCm,
+): number {
+  if (panelRightCm <= bar.leftCm) return naturalBottomCm;
+  return Math.min(naturalBottomCm, bar.topCm - gapCm);
+}
