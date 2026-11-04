@@ -2,11 +2,11 @@ import { BoneControls, LandmarkControls } from "./components/Controls/Anatomy";
 import { BeamControls, DisplayControls, PositionControls } from "./components/Controls/Controls";
 import { Measurements } from "./components/Controls/Measurements";
 import { LearningPanel } from "./components/Learning/LearningPanel";
+import { PositionBadge } from "./components/PositionBadge";
 import { Radiograph2D } from "./components/Radiograph2D/Radiograph2D";
 import { Scene3D } from "./components/Scene3D/Scene3D";
 import { bodyParts } from "./data/bodyParts";
 import { useStore } from "./state/store";
-import { useImage } from "./state/useImage";
 
 function BodyPartPicker() {
   const bodyId = useStore((s) => s.bodyId);
@@ -25,16 +25,17 @@ function BodyPartPicker() {
   );
 }
 
-function PositionBadge() {
-  const img = useImage();
-  return (
-    <div className="position-badge" aria-live="polite">
-      <strong>{img.position.name}</strong>
-      {img.position.details.length > 0 && <span> · {img.position.details.join(" · ")}</span>}
-      <span className="beam"> · {img.setup.beam === "divergent" ? "divergent" : "parallel"} beam</span>
-    </div>
-  );
-}
+/*
+ * `PositionBadge` used to be inline here. It moved to its own file on `main`
+ * so a test could render it without pulling in Scene3D and the whole WebGL
+ * stack, and so the component scan in tests/readoutSites.test.ts reaches it —
+ * it is one of the places the app states a figure. The extracted one is kept
+ * and the copy that was here is gone.
+ *
+ * `main`'s brand line also printed the body part's name beside the title.
+ * `BodyPartPicker` above both names the part and switches it, so that line
+ * and the `body` import feeding it are gone with it.
+ */
 
 export default function App() {
   const mode = useStore((s) => s.mode);

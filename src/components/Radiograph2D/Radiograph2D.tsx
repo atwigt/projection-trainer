@@ -1,8 +1,14 @@
 import { useMemo } from "react";
 import type { Landmark } from "../../data/types";
 import { geometryWarning } from "../../geometry/geometryWarningText";
-import { type ImageResult, type Shape2D, lineXAt } from "../../geometry/image";
+import { type Shape2D, lineXAt } from "../../geometry/image";
 import { offsetShort } from "../../geometry/measurementText";
+import {
+  MIN_VISIBLE_MOVEMENT_CM,
+  MOVEMENT_HEADING,
+  landmarkMovements,
+  movementFigure,
+} from "../../geometry/movement";
 import { expandLengths, formatLength } from "../../geometry/units";
 import type { Vec2 } from "../../geometry/vec";
 import { body, useStore } from "../../state/store";
@@ -123,11 +129,17 @@ const SCALE_BAR_INSET_CM = 1.2;
  */
 const READOUT = { FONT_CM: 0.95, CHAR_CM: 0.52, PAD_CM: 1, MIN_W: 24 };
 
+/** Layout of the movement-figures panel, in image cm. */
+const MOVE_PANEL = { head: 1.6, row: 1.4, pad: 0.5, gap: 0.4 };
+
 function Arrow({ from, to, color }: { from: Vec2; to: Vec2; color: string }) {
   const dx = to[0] - from[0];
   const dy = to[1] - from[1];
   const len = Math.hypot(dx, dy);
-  if (len < 0.25) return null;
+  // Degenerate only. Whether an arrow is worth drawing at all is the caller's
+  // decision and it uses MIN_VISIBLE_MOVEMENT_CM, so that threshold is not
+  // also written here where it would be a second, quietly disagreeing copy.
+  if (len < 1e-6) return null;
   const ux = dx / len;
   const uy = dy / len;
   const h = Math.min(0.9, len * 0.45);
@@ -164,18 +176,18 @@ const labelFontCm = (shortCm: number) => Math.min(shortCm, TRUNK_RECEPTOR_SHORT_
 
 function LandmarkDot({
   lm,
-  img,
+  p,
   dim,
   showLabel,
   fontCm,
 }: {
   lm: Landmark;
-  img: ImageResult;
+  /** Where to draw it: the landmark's projected position on the image. */
+  p: Vec2;
   dim: boolean;
   showLabel: boolean;
   fontCm: number;
 }) {
-  const p = img.landmarks[lm.id].display;
   const r = lm.hidden ? 0.22 : 0.45;
   const side = lm.labelSide ?? (p[0] < 0 ? "left" : "right");
   // Extra distance from the point, in whichever direction `side` chose. Used
@@ -297,6 +309,52 @@ export function Radiograph2D() {
    */
   const isShown = (id: string) => !hiddenLandmarks.includes(id);
 
+  // Where to DRAW a landmark: the projected position of the state the student
+  // dialled in, which is also where every figure below is measured from.
+  const at = (id: string): Vec2 => img.landmarks[id].display;
+  const refAt = (id: string): Vec2 => ref?.landmarks[id].display ?? at(id);
+
+  const lmById = useMemo(() => new Map(b.landmarks.map((lm) => [lm.id, lm])), [b]);
+  // Movement arrows go on the FOCUSED landmarks only. With a scenario open
+  // that is the scenario's own focus list; in explore mode, where focus is
+  // null, it is the part's `rayLandmarks` — the same curated handful whose
+  // rays are drawn in 3D, so the two views emphasise the same structures and
+  // this feature adds no third notion of "the interesting ones". Drawing an
+  // arrow per landmark instead gives this chest ten of them, which is the
+  // state tests/movement.test.ts exists to keep it out of.
+  const movements = useMemo(
+    () =>
+      ref
+        ? landmarkMovements(
+            (focus ?? b.rayLandmarks).filter((id) => lmById.get(id)?.hidden !== true),
+            img,
+            ref,
+          )
+        : [],
+    [ref, focus, b, lmById, img],
+  );
+
+  // One pass for both the arrows and the panel rows, so the two cannot
+  // disagree about which landmarks are shown, and one threshold decision for
+  // both: a row reading "0.0 cm" beside an arrow with no visible length is two
+  // pieces of furniture saying nothing. The length tested is the one the row
+  // prints, so the panel cannot list a landmark that has no arrow.
+  const vectors = movements.flatMap((m) => {
+    const lm = lmById.get(m.id);
+    if (!lm) return [];
+    if (m.imageCm < MIN_VISIBLE_MOVEMENT_CM) return [];
+    return [{ m, lm, from: refAt(m.id), to: at(m.id) }];
+  });
+
+  // Bottom edge of the measurement panel's stack, so the movement panel sits
+  // above it when it is showing and takes its place when it is not. Derived
+  // from the measurement panel's own layout rather than from a constant, so
+  // adding a measurement cannot push one over the other.
+  const measurePanelTop = H / 2 - 1.2 - 1.4 * measureLines.length;
+  const movePanelBottom = measure ? measurePanelTop - MOVE_PANEL.gap : H / 2 - 1.0;
+  const movePanelTop =
+    movePanelBottom - (MOVE_PANEL.head + MOVE_PANEL.row * vectors.length + MOVE_PANEL.pad);
+
   return (
     <div className="radiograph">
       <svg
@@ -356,33 +414,45 @@ export function Radiograph2D() {
             </g>
           )}
 
+          {/* Ghost rings: where every shown landmark sat in the reference
+              state. Unchanged — they are the cheap "it was here" and cost
+              nothing even on the ones with no arrow. */}
           {ref &&
             b.landmarks
               .filter((lm) => !lm.hidden && isFocus(lm.id) && isShown(lm.id))
               .map((lm) => {
-                const g = ref.landmarks[lm.id].display;
-                const c = img.landmarks[lm.id].display;
+                const g = refAt(lm.id);
                 return (
-                  <g key={`ghost-${lm.id}`}>
-                    <circle
-                      cx={g[0]}
-                      cy={-g[1]}
-                      r={0.45}
-                      fill="none"
-                      stroke={lm.color}
-                      strokeWidth={0.1}
-                      strokeDasharray="0.25 0.18"
-                    />
-                    <Arrow from={g} to={c} color={lm.color} />
-                  </g>
+                  <circle
+                    key={`ghost-${lm.id}`}
+                    cx={g[0]}
+                    cy={-g[1]}
+                    r={0.45}
+                    fill="none"
+                    stroke={lm.color}
+                    strokeWidth={0.1}
+                    strokeDasharray="0.25 0.18"
+                  />
                 );
               })}
+
+          {/* Movement vectors: reference position -> now. The figures are in
+              the panel below rather than on the arrows; three labels on this
+              chest converge on the upper spine and land on top of each other
+              and on the landmark names, which a browser showed and no test
+              could. Each arrow is the colour of its landmark, which is how
+              the existing measurement panel attributes its rows too. */}
+          {vectors.map((v) => (
+            <Arrow key={`move-${v.m.id}`} from={v.from} to={v.to} color={v.lm.color} />
+          ))}
 
           {b.landmarks.filter((lm) => isShown(lm.id)).map((lm) => (
             <LandmarkDot
               key={lm.id}
               lm={lm}
-              img={img}
+              // `main` changed this prop from the whole `ImageResult` to the
+              // one position, and the component resolves nothing itself now.
+              p={at(lm.id)}
               dim={!isFocus(lm.id)}
               showLabel={showLabels}
               fontCm={labelFontCm(Math.min(W, H))}
@@ -480,11 +550,58 @@ export function Radiograph2D() {
           </g>
         )}
 
-        {/* Scale bar. The BAR stays 5 cm long whatever the units — it is a
-            fixed distance at the receptor and redrawing it to a round number
-            of inches would change the picture, not the label. Only its
-            caption is converted, at 0 decimals so the default reads "5 cm"
-            exactly as it always has. */}
+        {/* Movement figures. One heading over them rather than a qualifier on
+            every row: the figure is an image displacement and must never be
+            read as a distance travelled, and saying so once where it is read
+            is both shorter and checkable — see src/geometry/movement.ts.
+
+            It sits above the measurement panel when that is showing and in
+            its place when it is not, so the two can never overlap. */}
+        {vectors.length > 0 && (
+          <g fontSize={0.95}>
+            <rect
+              x={-W / 2 + 0.6}
+              y={movePanelTop}
+              width={24}
+              height={MOVE_PANEL.head + MOVE_PANEL.row * vectors.length + MOVE_PANEL.pad}
+              rx={0.3}
+              fill="#000"
+              fillOpacity={0.55}
+            />
+            <text x={-W / 2 + 1.1} y={movePanelTop + 1.2} fill="#c3ccd4" fontSize={0.85} fontWeight={600}>
+              {MOVEMENT_HEADING}
+            </text>
+            {vectors.map((v, i) => (
+              <text
+                key={v.m.id}
+                x={-W / 2 + 1.1}
+                y={movePanelTop + MOVE_PANEL.head + MOVE_PANEL.row * (i + 1) - 0.35}
+                fill={v.lm.color}
+              >
+                {`${v.lm.label}: ${movementFigure(v.m)}`}
+              </text>
+            ))}
+          </g>
+        )}
+
+        {/* Scale bar, and the two sides of this merge each knew something
+            about it.
+
+            From `main`: it is the image's one quantitative claim that is not
+            a measured figure — a CONSTANT — so an assertion comparing one
+            render's figures against another's cannot see it, and it went
+            unwatched for exactly that reason until an audit found it. The
+            test that names it also counts these three marks, because
+            deleting the label and keeping the ruler is still a ruler.
+
+            From this branch: the geometry and the caption are both derived
+            from `SCALE_BAR_CM`, which `main`'s literals were not — a 5 in
+            the caption against a 6.2-minus-1.2 in the lines agreed only as
+            long as nobody touched either. And the BAR stays 5 cm whatever
+            the units, because it is a fixed distance at the receptor and
+            redrawing it to a round number of inches would change the
+            picture rather than the label; only the caption converts, at 0
+            decimals so the default still reads "5 cm" exactly as it did. */}
         <g stroke="#bbb" strokeWidth={0.12}>
           <line x1={barLeft} y1={H / 2 - 1.2} x2={barRight} y2={H / 2 - 1.2} />
           <line x1={barLeft} y1={H / 2 - 1.6} x2={barLeft} y2={H / 2 - 0.8} />
@@ -494,7 +611,13 @@ export function Radiograph2D() {
           {formatLength(SCALE_BAR_CM, "cm", units, 0)} at IR
         </text>
       </svg>
-      <div className="radiograph-caption">{img.convention}</div>
+      <div className="radiograph-caption">
+        {img.convention}
+        {/* What the arrows ARE, which the panel heading does not say.
+            Deliberately not a second telling of the image-vs-room claim: one
+            of those, in the panel, where the figures are. */}
+        {vectors.length > 0 && " · Arrows run from where each landmark sat in the reference position."}
+      </div>
     </div>
   );
 }
