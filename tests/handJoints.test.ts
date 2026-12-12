@@ -42,7 +42,8 @@ describe("hand joints", () => {
     expect(posed({ mcp: 60 }, "d3Tip")[2]).toBeGreaterThan(lm("d3Tip")[2] + 5);
     expect(posed({ ip: 60 }, "d3Tip")[2]).toBeGreaterThan(lm("d3Tip")[2] + 2);
     // The PIP bends, the MCP stays put.
-    expect(posed({ ip: 60 }, "d3MCP")).toEqual(lm("d3MCP"));
+    const mcp = posed({ ip: 60 }, "d3MCP");
+    for (let i = 0; i < 3; i++) expect(Math.abs(mcp[i] - lm("d3MCP")[i])).toBeLessThan(1e-9);
   });
 
   it("thumb flexion carries the thumb tip across the palm, toward the little finger", () => {

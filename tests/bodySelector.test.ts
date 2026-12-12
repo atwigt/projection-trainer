@@ -34,7 +34,10 @@ describe("setBody", () => {
       expect(s.pos.yawOffset, id).toBe(0);
       expect(s.pos.lordotic, id).toBe(0);
       expect(s.pos.tilt, id).toBe(0);
-      expect(s.pos.crAngle, id).toBe(0);
+      // A preset may carry its own CR angle (the AP foot's 10 degrees toward
+      // the heel); otherwise the CR starts perpendicular.
+      const preset = entry.body.presets.find((p) => p.id === entry.body.defaults.presetId);
+      expect(s.pos.crAngle, id).toBe(preset?.crAngle ?? 0);
     }
   });
 
