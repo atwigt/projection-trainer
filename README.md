@@ -61,6 +61,30 @@ unit-tested on its own:
 - `projection.ts`: pose, tube/IR setup, ray–plane projection, magnification
 - `image.ts`: `computeImage()`, the one function both views use
 - `positionName.ts`: names the position from the angles ("≈ 15° LPO")
+- `articulate.ts`: joints. Bends and turns pieces of a part rigidly about hinges
+
+## Joints
+
+A part can declare `joints`, each with a range and one or more hinges (a
+pivot, an axis and the pieces it moves). A positive angle turns by the
+right-hand rule about the axis, and each joint names what positive and
+negative mean ("flexion", "internal rotation"). Hinges are applied distal
+first, so a finger's IP joint rides on its MCP, which rides on the wrist.
+`anchor` names the piece that stays still; everything else moves relative to
+it. A preset can set joint angles, and the Joints card shows one slider per
+joint.
+
+| Part | Joints | Anchor |
+|---|---|---|
+| Foot | ankle, subtalar, toes (MTP) | 3rd metatarsal |
+| Hand | wrist flexion, wrist deviation, finger MCPs, finger IPs, thumb | carpus |
+| Elbow | flexion, pronation | humerus |
+| Shoulder | humeral rotation | scapula |
+| Pelvis | hips (both legs, internal rotation positive) | sacrum |
+
+The standard views and what they should show were checked against
+Martensen, *Radiographic Image Analysis* 6e (ch. 4 to 7), and the tests named
+`*Joints.test.ts` and `foot.test.ts` pin those criteria.
 
 ## Adding a body part
 
@@ -70,6 +94,7 @@ unit-tested on its own:
    - measurements
    - presets
    - IR size
+   - optionally joints, an anchor and `words` (the part's own names for its views and rotations)
 2. Optionally add `src/data/scenarios/<part>.ts`. Each scenario's `evaluate()` receives the before/after images and returns the correct choice, the facts and the explanation.
 3. Register it in `src/data/bodyParts/index.ts`.
 
