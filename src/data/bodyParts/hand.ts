@@ -39,7 +39,7 @@
  */
 import type { Vec3 } from "../../geometry/vec";
 import { roundedBox, roundedShaft } from "../boneShapes";
-import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
+import type { BodyPart, EllipsoidPrimitive, Hinge, HullPrimitive, Joint, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
@@ -165,18 +165,61 @@ const ulna: HullPrimitive = {
   points: box(hung([1.6, 9.4, 0.0]), 1.8, 4.2, 1.8),
 };
 
-const softTissue: EllipsoidPrimitive = {
+const SOFT = "#c8b7a6";
+
+/**
+ * Soft tissue in pieces, so it can bend with the bones: the distal forearm,
+ * which stays put, the palm, which goes with the wrist, and one piece per
+ * phalanx (and the thenar eminence along the thumb's metacarpal), which go
+ * with their digit. Before joints it was one ellipsoid around the whole hand.
+ */
+const forearmSoft: EllipsoidPrimitive = {
   id: "handSoft",
-  name: "Soft tissue (hand)",
+  name: "Soft tissue (distal forearm)",
   kind: "ellipsoid",
   layer: "soft",
-  color: "#c8b7a6",
+  color: SOFT,
   opacity: 0.12,
-  // An axis-aligned ellipsoid is symmetric in x and y too, so the roll is the
-  // centre again and the radii are untouched.
-  center: hung([-0.4, 0.5, 0.2]),
-  radii: [6.4, 9.6, 1.9],
+  center: [0.1, -9.6, 0.1],
+  radii: [3.8, 3.4, 2.1],
 };
+
+const palmSoft: EllipsoidPrimitive = {
+  id: "palmSoft",
+  name: "Soft tissue (palm)",
+  kind: "ellipsoid",
+  layer: "soft",
+  color: SOFT,
+  opacity: 0.12,
+  center: [-0.4, -2.9, 0.2],
+  radii: [5.0, 5.2, 1.9],
+};
+
+/** A soft-tissue sleeve around one bone, `t` thick. */
+const sleeve = (id: string, name: string, a: Vec3, b: Vec3, t: number): HullPrimitive => ({
+  id,
+  name,
+  kind: "hull",
+  layer: "soft",
+  color: SOFT,
+  opacity: 0.12,
+  points: roundedShaft(a, b, t),
+});
+
+const digitSoft: Primitive[] = DIGITS.flatMap((d): Primitive[] => {
+  const of = (part: string) => `Soft tissue (${d.name}, ${part})`;
+  if (!d.dip)
+    return [
+      sleeve("d1MetaSoft", "Soft tissue (thenar eminence)", d.base, d.mcp, 2.6),
+      sleeve("d1ProxSoft", of("proximal"), d.mcp, d.pip, 2.2),
+      sleeve("d1DistSoft", of("distal"), d.pip, d.tip, 2.0),
+    ];
+  return [
+    sleeve(`d${d.n}ProxSoft`, of("proximal"), d.mcp, d.pip, 2.0),
+    sleeve(`d${d.n}MidSoft`, of("middle"), d.pip, d.dip, 1.8),
+    sleeve(`d${d.n}DistSoft`, of("distal"), d.dip, d.tip, 1.6),
+  ];
+});
 
 const bones: Primitive[] = DIGITS.flatMap((d): Primitive[] => {
   // "Right 2nd metacarpal (index finger)": the ordinal is how the bone is
@@ -195,7 +238,7 @@ const bones: Primitive[] = DIGITS.flatMap((d): Primitive[] => {
   return out;
 });
 
-const primitives: Primitive[] = [softTissue, radius, ulna, carpus, ...bones];
+const primitives: Primitive[] = [forearmSoft, palmSoft, ...digitSoft, radius, ulna, carpus, ...bones];
 
 // --------------------------------------------------------------- landmarks
 const DIGIT_COLOR: Record<number, string> = {
@@ -276,6 +319,114 @@ const landmarks: Landmark[] = DIGITS.flatMap((d): Landmark[] => {
   return out;
 });
 
+// ------------------------------------------------------------------ joints
+/**
+ * In this file's final coordinates: +y is distal (fingertips up the page),
+ * +z palmar, and +x the thumb (radial) side. So a hinge about +x swings the
+ * distal part toward the palm, which is flexion, and a hinge about -z swings
+ * it toward the thumb, which is radial deviation.
+ */
+/** The radiocarpal joint, between the distal radius and the carpus. */
+const WRIST: Vec3 = [-0.1, -7.0, 0.2];
+/** Out of the palm, toward the palmar side: the thumb's flexion axis. */
+const PALM_NORMAL: Vec3 = [0, 0, 1];
+
+/** Axis for flexing a digit segment that runs from `a` to `b`: across it, in the palm's plane. */
+function flexAxis(a: Vec3, b: Vec3): Vec3 {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const n = Math.hypot(dx, dy);
+  return [dy / n, -dx / n, 0];
+}
+
+const FINGERS = DIGITS.filter((d) => d.dip !== null);
+const THUMB = DIGITS.find((d) => d.dip === null)!;
+/** Everything that moves with the hand at the wrist: all but the distal forearm. */
+const BEYOND_WRIST = [
+  ...primitives.map((p) => p.id).filter((id) => !["handSoft", "radius", "ulna"].includes(id)),
+  ...landmarks.map((l) => l.id),
+  "carpusCentre",
+];
+
+const wristHinge = (axis: Vec3): Hinge => ({ pivot: WRIST, axis, moves: BEYOND_WRIST });
+
+const joints: Joint[] = [
+  {
+    id: "wrist",
+    name: "Wrist (radiocarpal)",
+    positive: "flexion",
+    negative: "extension",
+    min: -70,
+    max: 80,
+    hinges: [wristHinge([1, 0, 0])],
+  },
+  {
+    id: "deviation",
+    name: "Wrist deviation",
+    positive: "radial deviation",
+    negative: "ulnar deviation",
+    min: -30,
+    max: 20,
+    hinges: [wristHinge([0, 0, -1])],
+  },
+  {
+    // One control flexes all four finger MCPs together, as a fist starts.
+    id: "mcp",
+    name: "Finger MCP joints",
+    positive: "flexion",
+    negative: "extension",
+    min: -20,
+    max: 90,
+    hinges: FINGERS.map((d) => ({
+      pivot: d.mcp,
+      axis: flexAxis(d.mcp, d.pip),
+      moves: [`d${d.n}Prox`, `d${d.n}Mid`, `d${d.n}Dist`, `d${d.n}ProxSoft`, `d${d.n}MidSoft`, `d${d.n}DistSoft`, `d${d.n}PIP`, `d${d.n}DIP`, `d${d.n}Tip`],
+    })),
+  },
+  {
+    // PIP and DIP together, the DIP bending about two thirds as far, which is
+    // how fingers curl.
+    id: "ip",
+    name: "Finger IP joints",
+    positive: "flexion",
+    negative: "extension",
+    min: 0,
+    max: 100,
+    hinges: FINGERS.flatMap((d): Hinge[] => [
+      {
+        pivot: d.pip,
+        axis: flexAxis(d.pip, d.dip!),
+        moves: [`d${d.n}Mid`, `d${d.n}Dist`, `d${d.n}MidSoft`, `d${d.n}DistSoft`, `d${d.n}DIP`, `d${d.n}Tip`],
+      },
+      {
+        pivot: d.dip!,
+        axis: flexAxis(d.dip!, d.tip),
+        ratio: 0.7,
+        moves: [`d${d.n}Dist`, `d${d.n}DistSoft`, `d${d.n}Tip`],
+      },
+    ]),
+  },
+  thumbJoint(),
+];
+
+function thumbJoint(): Joint {
+  return {
+    // The thumb flexes across the palm, toward the little finger, so its axis
+    // is the palm's normal rather than across the thumb. Simplified: a real
+    // thumb also turns as it flexes.
+    id: "thumb",
+    name: "Thumb (MCP and IP)",
+    positive: "flexion",
+    negative: "extension",
+    min: -10,
+    max: 60,
+    hinges: [
+      { pivot: THUMB.mcp, axis: PALM_NORMAL, moves: ["d1Prox", "d1Dist", "d1ProxSoft", "d1DistSoft", "d1IP", "d1Tip"] },
+      { pivot: THUMB.pip, axis: PALM_NORMAL, moves: ["d1Dist", "d1DistSoft", "d1Tip"] },
+    ],
+  };
+}
+
 export const hand: BodyPart = {
   id: "hand",
   name: "Hand (right)",
@@ -290,10 +441,38 @@ export const hand: BodyPart = {
   // the version before this flag existed: every one of the 3,240 reachable
   // lateral states printed a boxed lead "L" over a model of the RIGHT hand.
   namesPatientSides: false,
+  joints,
+  // The carpus stays put: the hand lies on the receptor and the forearm is
+  // what moves when the wrist bends.
+  anchor: "carpus",
+  // From palm down (yaw 180), yaw (+) lifts the thumb side and lowers the
+  // little finger's, which is lateral (external) rotation. Every hand preset
+  // is palm down, so the slider is worded for that.
+  words: {
+    rotation: {
+      label: "Rotation of the hand",
+      minLabel: "◀ medial (thumb down)",
+      maxLabel: "lateral (thumb up) ▶",
+      positive: "lateral rotation",
+      negative: "medial rotation",
+    },
+    views: {
+      square: "AP",
+      back: "PA",
+      lateralPos: "Lateral (mediolateral)",
+      lateralNeg: "Lateral (lateromedial)",
+      obliquePos: "medial oblique",
+      obliqueNeg: "lateral oblique",
+    },
+  },
+  // Checked against Martensen 6e ch. 4. The PA oblique is a LATERAL rotation:
+  // only the fifth finger stays near the IR and the thumb side comes up. The
+  // lateral is lateromedial, little finger side against the IR. Both presets
+  // used to turn the other way, thumb side down.
   presets: [
     { id: "PA", name: "PA", yaw: 180, description: "Palm against the IR" },
-    { id: "PA_OBL", name: "PA oblique", yaw: 135, description: "Palm down, hand rotated 45 degrees off the IR" },
-    { id: "LAT", name: "Lateral", yaw: 90, description: "Ulnar (medial) side against the IR" },
+    { id: "PA_OBL", name: "PA oblique", yaw: 225, description: "Palm down, rotated laterally 45 degrees, fifth finger on the IR" },
+    { id: "LAT", name: "Lateral", yaw: 270, description: "Lateromedial, ulnar (little finger) side against the IR" },
   ],
   // 18 x 24 cm: the small-bone receptor a hand is taken on.
   ir: { widthCm: 18, heightCm: 24 },
