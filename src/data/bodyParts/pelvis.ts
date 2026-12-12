@@ -29,8 +29,15 @@ const L = {
   asis: [12.0, 6.0, 4.5] as Vec3,
   femoralHead: [8.5, -2.0, 0.5] as Vec3,
   trochanter: [16.0, -4.5, -1.0] as Vec3,
+  /** Posterior ilium where it meets the sacrum: the medial end of the wing. */
+  siJoint: [3.5, 3.0, -5.0] as Vec3,
+  /** Lateral flare of the iliac wing: its widest point on an AP. */
+  wingLateral: [14.5, 4.0, 0.0] as Vec3,
 };
 const SYMPHYSIS: Vec3 = [0, -6.0, 3.5];
+/** Sacral promontory (S1) and coccyx: the posterior midline the symphysis lines up with. */
+const SACRAL_PROMONTORY: Vec3 = [0, 8.0, -4.0];
+const COCCYX: Vec3 = [0, -3.5, -4.0];
 
 function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
   const pts: Vec3[] = [];
@@ -58,8 +65,8 @@ const innominate = (side: 1 | -1): HullPrimitive => ({
       L.iliacCrest, // iliac crest, highest point
       L.asis, // ASIS
       [6.5, 10.5, -4.5], // crest, posterior end near the SI joint
-      [3.5, 3.0, -5.0], // posterior, at the sacrum
-      [14.5, 4.0, 0.0], // crest, lateral flare
+      L.siJoint, // posterior, at the sacrum
+      L.wingLateral, // crest, lateral flare
       [10.5, -1.5, 1.5], // acetabular roof
       [6.5, -3.0, 2.0], // superior pubic ramus, medial
       [1.2, -6.0, 3.5], // pubis at the symphysis
@@ -78,9 +85,9 @@ const sacrum: HullPrimitive = {
   layer: "bone",
   color: BONE_DARK,
   points: [
-    ...box(0, 8.0, -4.0, 5.0, 1.5, 2.6), // S1 promontory
+    ...box(...SACRAL_PROMONTORY, 5.0, 1.5, 2.6), // S1 promontory
     ...box(0, 2.0, -5.0, 4.2, 1.5, 2.2),
-    ...box(0, -3.5, -4.0, 2.2, 1.5, 1.8), // coccyx
+    ...box(...COCCYX, 2.2, 1.5, 1.8), // coccyx
   ],
 };
 
@@ -145,6 +152,7 @@ const sided = (
   color: string,
   p: Vec3,
   labelSide?: Landmark["labelSide"],
+  hidden?: boolean,
 ): Landmark[] =>
   ([-1, 1] as const).map((side) => ({
     id: `${side < 0 ? "r" : "l"}${id}`,
@@ -153,6 +161,7 @@ const sided = (
     color,
     position: mirror(p, side),
     labelSide,
+    ...(hidden ? { hidden } : {}),
   }));
 
 const landmarks: Landmark[] = [
@@ -168,6 +177,29 @@ const landmarks: Landmark[] = [
     color: "#17a589",
     position: SYMPHYSIS,
     labelSide: "below",
+  },
+  // Measuring points for the rotation scenarios (src/data/scenarios/pelvis.ts).
+  // Hidden: drawn small and unlabelled, so they add no labels to lay out.
+  // The ilium's medial and lateral ends give the projected width of each
+  // iliac wing; the promontory and coccyx give the sacral midline the
+  // symphysis should sit on.
+  ...sided("SIJoint", "SI joint (posterior ilium)", "SI jt", "#8e5cc2", L.siJoint, undefined, true),
+  ...sided("WingLat", "iliac wing, lateral edge", "ala edge", "#d16ba5", L.wingLateral, undefined, true),
+  {
+    id: "promontory",
+    label: "Sacral promontory (S1)",
+    short: "Promontory",
+    color: "#6c757d",
+    position: SACRAL_PROMONTORY,
+    hidden: true,
+  },
+  {
+    id: "coccyx",
+    label: "Coccyx",
+    short: "Coccyx",
+    color: "#6c757d",
+    position: COCCYX,
+    hidden: true,
   },
 ];
 
