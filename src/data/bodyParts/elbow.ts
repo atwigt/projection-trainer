@@ -20,7 +20,7 @@
  */
 import type { Vec3 } from "../../geometry/vec";
 import { roundedBox as box } from "../boneShapes";
-import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
+import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Joint, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
@@ -43,6 +43,8 @@ const OLECRANON: Vec3 = [0.3, 1.3, -2.7];
  */
 export const RADIAL_HEAD: Vec3 = [-2.1, -1.7, 0.2];
 const JOINT_SPACE: Vec3 = [0, 0, 0];
+/** Centre of the trochlea and capitulum: the elbow's flexion axis runs through it. */
+const FLEXION_PIVOT: Vec3 = [0.1, 0.3, 0.0];
 
 // ------------------------------------------------------------ distal humerus
 const humerus: HullPrimitive = {
@@ -54,7 +56,7 @@ const humerus: HullPrimitive = {
   points: [
     ...box(0.2, 6.5, -0.3, 3.0, 9.0, 2.8), // shaft
     ...box(0.2, 1.2, -0.4, 7.4, 2.6, 3.0), // epicondylar flare
-    ...box(0.1, 0.3, 0.0, 4.6, 1.8, 2.6), // trochlea + capitulum
+    ...box(...FLEXION_PIVOT, 4.6, 1.8, 2.6), // trochlea + capitulum
   ],
 };
 
@@ -117,24 +119,78 @@ const radius: HullPrimitive = {
   ],
 };
 
-const softTissue: EllipsoidPrimitive = {
+// Two soft-tissue pieces, arm and forearm, so the forearm's can bend with it.
+// Together they cover what the single ellipsoid used to (centre y -0.5,
+// half-length 11) and they overlap across the joint.
+const armSoft: EllipsoidPrimitive = {
   id: "elbowSoft",
-  name: "Soft tissue (elbow)",
+  name: "Soft tissue (arm)",
   kind: "ellipsoid",
   layer: "soft",
   color: "#c8b7a6",
   opacity: 0.12,
-  center: [0.2, -0.5, -0.3],
-  radii: [5.6, 11.0, 4.4],
+  center: [0.2, 4.2, -0.4],
+  radii: [5.4, 6.6, 4.4],
+};
+
+const forearmSoft: EllipsoidPrimitive = {
+  id: "forearmSoft",
+  name: "Soft tissue (forearm)",
+  kind: "ellipsoid",
+  layer: "soft",
+  color: "#c8b7a6",
+  opacity: 0.12,
+  center: [0.0, -5.6, -0.2],
+  radii: [4.8, 7.0, 3.9],
 };
 
 const primitives: Primitive[] = [
-  softTissue,
+  armSoft,
+  forearmSoft,
   humerus,
   medialEpicondyle,
   lateralEpicondyle,
   ulna,
   radius,
+];
+
+/** Centre of the distal ulna (ulnar head), the far end of the pronation axis. */
+const ULNAR_HEAD: Vec3 = [1.0, -13.5, -0.4];
+
+const joints: Joint[] = [
+  {
+    // Hinge between the humerus and the forearm. The axis runs medial to
+    // lateral (-x), so a positive angle swings the forearm anteriorly, which
+    // is flexion. 0 is the fully extended elbow of the AP and obliques.
+    id: "flexion",
+    name: "Elbow (humero-ulnar)",
+    positive: "flexion",
+    negative: "extension",
+    min: 0,
+    max: 140,
+    hinges: [
+      { pivot: FLEXION_PIVOT, axis: [-1, 0, 0], moves: ["ulna", "radius", "forearmSoft", "radialHead"] },
+    ],
+  },
+  {
+    // The radius turns around the ulna on the line from the ulnar head to the
+    // radial head. 0 is supination (anatomical position). Turning toward 90
+    // carries the distal radius anteriorly over the ulna, which is pronation;
+    // tests/joints.test.ts checks that sign.
+    id: "pronation",
+    name: "Forearm (radio-ulnar)",
+    positive: "pronation",
+    negative: "supination",
+    min: 0,
+    max: 90,
+    hinges: [
+      {
+        pivot: RADIAL_HEAD,
+        axis: [RADIAL_HEAD[0] - ULNAR_HEAD[0], RADIAL_HEAD[1] - ULNAR_HEAD[1], RADIAL_HEAD[2] - ULNAR_HEAD[2]],
+        moves: ["radius", "radialHead"],
+      },
+    ],
+  },
 ];
 
 const landmarks: Landmark[] = [
@@ -159,11 +215,37 @@ export const elbow: BodyPart = {
   // version before this flag existed: 1,296 of the 13,608 reachable states
   // printed a boxed lead "L" over a model of the patient's RIGHT elbow.
   namesPatientSides: false,
+  joints,
+  // The humerus stays put while the forearm bends and turns.
+  anchor: "humerus",
+  // Words for an isolated limb. Yaw (+) turns the medial side (+x) toward the
+  // receptor, which is medial (internal) rotation of the arm.
+  words: {
+    rotation: {
+      label: "Rotation of the arm",
+      minLabel: "◀ lateral rotation",
+      maxLabel: "medial rotation ▶",
+      positive: "medial rotation",
+      negative: "lateral rotation",
+    },
+    views: {
+      square: "AP",
+      back: "PA",
+      lateralPos: "Lateral (lateromedial)",
+      lateralNeg: "Lateral (mediolateral)",
+      obliquePos: "medial oblique",
+      obliqueNeg: "lateral oblique",
+    },
+  },
   presets: [
     { id: "AP", name: "AP", yaw: 0, description: "Extended and supinated, posterior elbow against the IR" },
-    { id: "LAT", name: "Lateral", yaw: -90, description: "Flexed 90 degrees, lateral surface against the IR" },
+    // Lateromedial: the medial side of the elbow (+x) against the IR, the
+    // beam entering laterally, elbow flexed 90 degrees with the thumb up
+    // (Martensen 6e ch. 4; Bontrager calls it lateromedial). Flexion is a
+    // joint now, so the preset bends it.
+    { id: "LAT", name: "Lateral", yaw: 90, joints: { flexion: 90 }, description: "Flexed 90 degrees, thumb up, medial side against the IR" },
     { id: "OBL_EXT", name: "External oblique", yaw: -45, description: "Rotated laterally, radial head clear of the ulna" },
-    { id: "OBL_INT", name: "Internal oblique", yaw: 45, description: "Rotated medially, coronoid process in profile" },
+    { id: "OBL_INT", name: "Internal oblique", yaw: 45, joints: { pronation: 90 }, description: "Hand pronated, arm rotated medially 45 degrees, coronoid process in profile" },
   ],
   // 18 x 24 cm: the standard small-bone receptor, and an elbow with enough
   // humerus and forearm either side of the joint fits it.
