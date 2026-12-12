@@ -15,7 +15,7 @@
  * they will be refined later, so a short honest list beats a long invented one.
  */
 import type { Vec3 } from "../../geometry/vec";
-import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive } from "../types";
+import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Joint, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
@@ -28,11 +28,19 @@ const L = {
   iliacCrest: [13.0, 11.0, -0.5] as Vec3,
   asis: [12.0, 6.0, 4.5] as Vec3,
   femoralHead: [8.5, -2.0, 0.5] as Vec3,
-  trochanter: [16.0, -4.5, -1.0] as Vec3,
+  trochanter: [16.0, -4.5, -1.5] as Vec3,
   /** Posterior ilium where it meets the sacrum: the medial end of the wing. */
   siJoint: [3.5, 3.0, -5.0] as Vec3,
   /** Lateral flare of the iliac wing: its widest point on an AP. */
   wingLateral: [14.5, 4.0, 0.0] as Vec3,
+  /**
+   * Lesser trochanter: posteromedial, below the neck. Hidden behind the shaft
+   * once the legs are internally rotated 15 to 20 degrees, in profile medially
+   * when they are externally rotated (Martensen 6e ch. 7).
+   */
+  lesserTrochanter: [12.9, -7.8, -2.0] as Vec3,
+  /** Centre of the knee, the lower end of the leg's axis of rotation. */
+  knee: [9.5, -42.0, 0.0] as Vec3,
 };
 const SYMPHYSIS: Vec3 = [0, -6.0, 3.5];
 /** Sacral promontory (S1) and coccyx: the posterior midline the symphysis lines up with. */
@@ -102,11 +110,23 @@ const proximalFemur = (side: 1 | -1): HullPrimitive => ({
   points: (
     [
       ...box(...L.femoralHead, 4.4, 4.4, 4.4), // head
-      ...box(12.5, -4.0, 0.0, 3.0, 2.6, 3.0), // neck
+      // Neck and trochanter sit a little posterior to the head: about 15
+      // degrees of femoral anteversion, which is why an AP pelvis turns the
+      // feet in 15 to 20 degrees to show the neck at full length.
+      ...box(12.5, -4.0, -0.5, 3.0, 2.6, 3.0), // neck
       ...box(...L.trochanter, 3.6, 5.0, 3.6), // greater trochanter
       ...box(14.0, -12.0, -0.5, 3.4, 6.0, 3.4), // shaft, upper third
     ] as Vec3[]
   ).map((p) => mirror(p, side)),
+});
+
+const lesserTrochanter = (side: 1 | -1): HullPrimitive => ({
+  id: `lesserTroch${side < 0 ? "R" : "L"}`,
+  name: `${side < 0 ? "Right" : "Left"} lesser trochanter`,
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  points: box(...mirror(L.lesserTrochanter, side), 1.8, 2.2, 1.8),
 });
 
 // ------------------------------------------------------------- soft tissue
@@ -142,6 +162,39 @@ const primitives: Primitive[] = [
   innominate(1),
   proximalFemur(-1),
   proximalFemur(1),
+  lesserTrochanter(-1),
+  lesserTrochanter(1),
+];
+
+/**
+ * Each leg turns about its own axis, femoral head to knee. A positive angle
+ * is INTERNAL rotation on both sides, so the two hinges are mirror images:
+ * on the left (+x) the front of the leg turns toward -x, on the right toward
+ * +x. The axis points down the left leg and up the right one, which is what
+ * makes one angle mean the same movement on both.
+ */
+const hipHinge = (side: 1 | -1) => {
+  const head = mirror(L.femoralHead, side);
+  const knee = mirror(L.knee, side);
+  const s = side < 0 ? "R" : "L";
+  const down: Vec3 = [knee[0] - head[0], knee[1] - head[1], knee[2] - head[2]];
+  return {
+    pivot: head,
+    axis: (side > 0 ? down : [-down[0], -down[1], -down[2]]) as Vec3,
+    moves: [`femur${s}`, `lesserTroch${s}`, `${s.toLowerCase()}FemHead`, `${s.toLowerCase()}Trochanter`],
+  };
+};
+
+const joints: Joint[] = [
+  {
+    id: "hips",
+    name: "Hips (leg rotation, both legs)",
+    positive: "internal rotation",
+    negative: "external rotation",
+    min: -45,
+    max: 30,
+    hinges: [hipHinge(-1), hipHinge(1)],
+  },
 ];
 
 // ------------------------------------------------------------- landmarks
@@ -212,8 +265,10 @@ export const pelvis: BodyPart = {
   rayLandmarks: ["rFemHead", "lFemHead", "symphysis"],
   // The trunk: both hip bones and the symphysis on the midline between them.
   namesPatientSides: true,
+  joints,
+  anchor: "sacrum",
   presets: [
-    { id: "AP", name: "AP", yaw: 0, description: "Supine, posterior pelvis against the IR" },
+    { id: "AP", name: "AP", yaw: 0, joints: { hips: 15 }, description: "Supine, legs internally rotated 15 degrees, posterior pelvis against the IR" },
   ],
   // 35 x 43 cm receptor turned landscape: an AP pelvis is taken crosswise so
   // both iliac crests and both proximal femora fit on one image.
