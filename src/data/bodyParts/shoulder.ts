@@ -19,7 +19,7 @@
  * Proportions are approximate and chosen for teaching. Basic landmarks only.
  */
 import type { Vec3 } from "../../geometry/vec";
-import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Landmark, Primitive, TubePrimitive } from "../types";
+import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Joint, Landmark, Primitive, TubePrimitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
@@ -39,6 +39,7 @@ const AC_JOINT: Vec3 = [0.6, 5.0, -0.6];
 const CORACOID: Vec3 = [2.6, 3.0, 2.4];
 const SC_JOINT: Vec3 = [15.5, 2.2, 5.5];
 const INF_ANGLE: Vec3 = [5.0, -12.5, -5.2];
+const HUMERAL_SHAFT_CENTRE: Vec3 = [-1.8, -11.0, 0.0];
 
 // ---------------------------------------------------------------- scapula
 const scapula: HullPrimitive = {
@@ -87,7 +88,7 @@ const humerus: HullPrimitive = {
   points: [
     ...box(...HUMERAL_HEAD, 4.6, 4.6, 4.6), // head
     ...box(-1.6, -3.2, 0.0, 3.6, 3.0, 3.6), // surgical neck
-    ...box(-1.8, -11.0, 0.0, 3.0, 8.0, 3.0), // shaft, upper third
+    ...box(...HUMERAL_SHAFT_CENTRE, 3.0, 8.0, 3.0), // shaft, upper third
   ],
 };
 
@@ -99,6 +100,21 @@ const tuberosity: HullPrimitive = {
   layer: "bone",
   color: BONE_DARK,
   points: box(-3.0, 1.2, 0.2, 2.2, 2.6, 2.6),
+};
+
+/**
+ * Lesser tuberosity: on the front of the proximal humerus, at right angles to
+ * the greater. It is hidden over the head on an external-rotation AP and comes
+ * into profile medially once the arm is internally rotated (Martensen 6e
+ * ch. 5).
+ */
+const lesserTuberosity: HullPrimitive = {
+  id: "lesserTuberosity",
+  name: "Right lesser tuberosity",
+  kind: "hull",
+  layer: "bone",
+  color: BONE_DARK,
+  points: box(-1.4, 0.6, 2.0, 1.6, 2.0, 1.4),
 };
 
 // ---------------------------------------------------------------- ribs/soft
@@ -132,7 +148,34 @@ const softTissue: EllipsoidPrimitive = {
   radii: [14, 13, 8],
 };
 
-const primitives: Primitive[] = [softTissue, rib(1), rib(2), scapula, clavicle, humerus, tuberosity];
+const primitives: Primitive[] = [softTissue, rib(1), rib(2), scapula, clavicle, humerus, tuberosity, lesserTuberosity];
+
+/** Middle of the humeral shaft's upper third: the lower end of its long axis. */
+const HUMERAL_SHAFT = HUMERAL_SHAFT_CENTRE;
+
+/**
+ * The humerus turns about its own long axis, from the shaft up through the
+ * head. A positive angle carries the front of the arm toward the midline
+ * (+x), which is internal rotation. 0 is anatomical position, palm forward,
+ * which is the humeral epicondyles parallel with the IR.
+ */
+const joints: Joint[] = [
+  {
+    id: "humeralRotation",
+    name: "Shoulder (humeral rotation)",
+    positive: "internal rotation",
+    negative: "external rotation",
+    min: -10,
+    max: 90,
+    hinges: [
+      {
+        pivot: HUMERAL_HEAD,
+        axis: [HUMERAL_HEAD[0] - HUMERAL_SHAFT[0], HUMERAL_HEAD[1] - HUMERAL_SHAFT[1], HUMERAL_HEAD[2] - HUMERAL_SHAFT[2]],
+        moves: ["humerus", "greaterTuberosity", "lesserTuberosity", "humeralHead"],
+      },
+    ],
+  },
+];
 
 // ---------------------------------------------------------------- landmarks
 const landmarks: Landmark[] = [
@@ -157,10 +200,21 @@ export const shoulder: BodyPart = {
   // question with a real answer here. This is the one single-sided part that
   // keeps the R/L markers, and it keeps them for that reason.
   namesPatientSides: true,
+  joints,
+  // The girdle stays put; only the arm turns.
+  anchor: "scapula",
+  // The arm is rotated at the shoulder, not the patient turned: Martensen 6e
+  // ch. 5 sets each AP by where the humeral epicondyles point. Neutral is 45
+  // degrees to the IR, external is parallel (greater tubercle in profile
+  // laterally), internal is perpendicular (lesser tubercle in profile
+  // medially). Before joints these three were the whole patient turned by
+  // 35 to 40 degrees, which is a different projection. That turn is the
+  // Grashey, which now has its own preset.
   presets: [
-    { id: "AP", name: "AP", yaw: 0, description: "Posterior shoulder against the IR" },
-    { id: "AP_INT", name: "AP internal", yaw: -40, description: "Arm internally rotated, lesser tuberosity in profile" },
-    { id: "AP_EXT", name: "AP external", yaw: 35, description: "Arm externally rotated, greater tuberosity in profile" },
+    { id: "AP", name: "AP (neutral)", yaw: 0, joints: { humeralRotation: 45 }, description: "Neutral: humeral epicondyles 45 degrees to the IR" },
+    { id: "AP_INT", name: "AP internal", yaw: 0, joints: { humeralRotation: 90 }, description: "Epicondyles perpendicular to the IR, lesser tubercle in profile medially" },
+    { id: "AP_EXT", name: "AP external", yaw: 0, joints: { humeralRotation: 0 }, description: "Epicondyles parallel with the IR, greater tubercle in profile laterally" },
+    { id: "GRASHEY", name: "AP oblique (Grashey)", yaw: -40, joints: { humeralRotation: 45 }, description: "Turned 35 to 45 degrees toward the right shoulder, glenoid cavity in profile" },
   ],
   // 43 x 35 cm turned landscape. This is the shoulder GIRDLE, not an AP
   // shoulder joint: the field has to reach the SC joint medially and the

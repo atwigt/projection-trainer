@@ -101,7 +101,7 @@ describe("every part has bones to offer", () => {
     // Anatomy.tsx explaining the filter is describing something else.
     expect(bonesOf("chest").length).toBe(66);
     expect(bonesOf("hand").length).toBe(22);
-    expect(bonesOf("shoulder").length).toBe(6);
+    expect(bonesOf("shoulder").length).toBe(7);
     expect(bonesOf("elbow").length).toBe(5);
     expect(bonesOf("pelvis").length).toBe(5);
   });

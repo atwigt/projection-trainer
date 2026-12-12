@@ -18,7 +18,7 @@ import { Card } from "./Controls";
  * decided it: the chest has SIXTY-SIX bone primitives, not the handful the
  * other parts have - T1 to T12 as a body, an arch and a spinous process each
  * (36), twelve rib pairs (24), two sternal pieces, two clavicles and two
- * scapulae. The hand has 22, the shoulder 6, the elbow and the pelvis 5. A
+ * scapulae. The hand has 22, the shoulder 7, the elbow and the pelvis 5. A
  * flat list of 66 checkboxes is unusable on an iPad, and a nested grouping
  * would have meant inventing per-part group data for presentation only -
  * which is also the one thing that would have forced an edit to chest.ts.

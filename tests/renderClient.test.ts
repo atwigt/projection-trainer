@@ -184,9 +184,9 @@ const SIDE_POLICY: Record<
   // yawOffset -60 still reports isLateral false.
   pelvis: { namesSides: true, square: "AP" },
   // Reached with the slider rather than with a preset. The shoulder has no
-  // lateral preset either, but AP internal (yaw -40) at -60 is yaw -100, and
+  // lateral preset either, but the Grashey (yaw -40) at -60 is yaw -100, and
   // that is a lateral.
-  shoulder: { namesSides: true, square: "AP", lateral: { presetId: "AP_INT", yawOffset: -60 } },
+  shoulder: { namesSides: true, square: "AP", lateral: { presetId: "GRASHEY", yawOffset: -60 } },
   elbow: { namesSides: false, square: "AP", lateral: { presetId: "LAT" } },
   hand: { namesSides: false, square: "PA", lateral: { presetId: "LAT" } },
   // The foot's +z is its dorsum, so its lateral edges are dorsal and plantar,
