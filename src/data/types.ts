@@ -112,6 +112,18 @@ export interface Preset {
   id: string;
   name: string;
   /**
+   * Joint angles this view is taken with, by joint id, degrees. Joints it does
+   * not name go back to 0 (the part's rest pose) when the preset is picked: a
+   * standard view is a whole position, not a change to whatever was there.
+   */
+  joints?: Record<string, number>;
+  /**
+   * Central-ray angle this view is taken with, degrees, signed as
+   * `PositioningState.crAngle`. Left out, picking the preset leaves the beam
+   * alone, which is what every part did before presets could carry one.
+   */
+  crAngle?: number;
+  /**
    * Rotation about the patient's long axis, degrees. 0 = AP (back to IR),
    * +90 = left lateral (left side to IR), 180 = PA, -90 = right lateral.
    * Positive values turn the patient's right side anteriorly.
@@ -120,10 +132,116 @@ export interface Preset {
   description: string;
 }
 
+/**
+ * One axis a segment turns about. A joint drives one or more of these by the
+ * same angle (times `ratio`): the toes' MTP control turns five toes, and the
+ * hip-rotation control turns two femora in mirror image.
+ */
+export interface Hinge {
+  /** The point the segment turns about, body cm, in the rest pose. */
+  pivot: Vec3;
+  /**
+   * Axis, body space, rest pose; need not be unit length. A positive joint
+   * angle turns by the right-hand rule about it, and each part's joint is
+   * written so that positive is the motion named in `Joint.positive`.
+   */
+  axis: Vec3;
+  /**
+   * Ids of the primitives AND landmarks this hinge carries: its segment and
+   * everything distal to it. Listing the distal pieces outright, rather than
+   * deriving them from a tree, is what lets the rule in articulate.ts be
+   * checked: two hinges that carry a common id must be nested, the later one
+   * carrying a subset of the earlier.
+   */
+  moves: string[];
+  /** Multiplier on the joint's angle. Default 1; -1 mirrors a paired hinge. */
+  ratio?: number;
+}
+
+/** A joint the student can move, with one slider. */
+export interface Joint {
+  id: string;
+  /** "Ankle (tibiotalar)". */
+  name: string;
+  /** What a positive angle is called, e.g. "dorsiflexion". */
+  positive: string;
+  /** What a negative angle is called, e.g. "plantar flexion". */
+  negative: string;
+  /** Slider range, degrees; 0 (the rest pose) is always inside it. */
+  min: number;
+  max: number;
+  hinges: Hinge[];
+}
+
+/** How one of the three whole-part rotation sliders is worded for a part. */
+export interface MotionWords {
+  label: string;
+  /** End labels for the slider, e.g. "◀ medial rotation". */
+  minLabel: string;
+  maxLabel: string;
+  /** Word for a positive / negative value in the readout and the caption. */
+  positive: string;
+  negative: string;
+}
+
+/**
+ * Wording for a part whose long axis is not the patient's. The trunk words
+ * ("lean back", "head toward pt's L", "cephalic") are the defaults and are
+ * exactly what the app always printed; a limb that lies on the receptor along
+ * its own axis can say what the same rotation means for it instead.
+ */
+export interface PartWords {
+  rotation?: MotionWords;
+  lean?: MotionWords;
+  tilt?: MotionWords;
+  /** CR angle: what +y-ward and -y-ward angulation is called on this part. */
+  cr?: { positive: string; negative: string };
+  /**
+   * Names for the views the position caption gives, when "LPO" or "Left
+   * lateral" would name the patient's sides on a part that does not use them.
+   * `square` is the yaw-0 view and `back` the yaw-180 one; `lateralPos` is
+   * yaw +90 and `lateralNeg` yaw -90; `obliquePos`/`obliqueNeg` name the
+   * obliques by the sign of the yaw.
+   */
+  /**
+   * The caption under a non-lateral image of a part that names no patient
+   * sides. Default "Viewed from the front, as in anatomical position", which is
+   * true of a hand or an elbow and not of a foot seen from its dorsum.
+   */
+  squareConvention?: string;
+  /**
+   * Edge letters on a lateral, for the +z and -z sides of the part. Default A
+   * and P. A foot's +z is its dorsum, which is not anterior.
+   */
+  lateralEdges?: { front: string; back: string };
+  views?: {
+    square: string;
+    back: string;
+    lateralPos: string;
+    lateralNeg: string;
+    obliquePos: string;
+    obliqueNeg: string;
+  };
+}
+
 export interface BodyPart {
   id: string;
   name: string;
   primitives: Primitive[];
+  /**
+   * Joints the student can move. Absent or empty: the part is one rigid piece,
+   * which is what every part was before joints existed.
+   */
+  joints?: Joint[];
+  /**
+   * Id of the primitive that stays where it is when joints move: the piece
+   * lying on the receptor, which the central ray is centred on. A foot on the
+   * receptor keeps still and the leg tips when the ankle flexes; without this
+   * the foot would swing off the centring point instead.
+   */
+  anchor?: string;
+  /** Per-part slider and caption wording; see PartWords. */
+  words?: PartWords;
   landmarks: Landmark[];
   measurements: MeasurementDef[];
   /** Landmarks whose rays are drawn in 3D when no scenario is active. */
@@ -172,4 +290,6 @@ export interface PositioningState {
   /** Air gap between the body surface nearest the IR and the IR, cm. */
   gapCm: number;
   beam: "divergent" | "parallel";
+  /** Joint angles by joint id, degrees. Missing = 0, the rest pose. */
+  joints?: Record<string, number>;
 }

@@ -4,6 +4,7 @@
  * `setup`; the radiograph uses the projected shapes, landmarks and markers.
  */
 import type { BodyPart, PositioningState, Primitive } from "../data/types";
+import { type Pose, jointAngle, poseBody } from "./articulate";
 import { describePosition, type PositionInfo } from "./positionName";
 import {
   type Setup,
@@ -101,6 +102,13 @@ export interface GeometryCheck {
 
 export interface ImageResult {
   setup: Setup;
+  /**
+   * Where the joints put each primitive and landmark, in body space. The
+   * shapes and landmarks below are already posed; this is for anything that
+   * projects part of a bone on its own (the radial-head readout) and for the
+   * 3D view, which turns the meshes it already has.
+   */
+  pose: Pose;
   position: PositionInfo;
   /** True when the IR image is mirrored for display (e.g. PA positions). */
   flipped: boolean;
@@ -128,25 +136,38 @@ export function yawOf(body: BodyPart, s: PositioningState): number {
 }
 
 /** Body origin depth: the body is placed so its nearest point is `gapCm` from the IR. */
-function centerDepth(body: BodyPart, R: Setup["R"], gapCm: number): number {
+function centerDepth(body: BodyPart, pose: Pose, R: Setup["R"], gapCm: number): number {
   let minZ = Infinity;
   for (const prim of body.primitives) {
-    for (const p of primitiveSamples(prim)) minZ = Math.min(minZ, applyMat(R, p)[2]);
+    for (const p of primitiveSamples(prim)) minZ = Math.min(minZ, applyMat(R, pose.point(prim.id, p))[2]);
   }
   return gapCm - minZ;
 }
 
+/** "ankle 20° plantar flexion" for every joint away from rest, in declaration order. */
+function jointDetails(body: BodyPart, s: PositioningState): string[] {
+  const out: string[] = [];
+  for (const j of body.joints ?? []) {
+    const v = Math.round(jointAngle(body, s.joints, j.id));
+    if (v === 0) continue;
+    out.push(`${j.name.split(" (")[0].toLowerCase()} ${Math.abs(v)}° ${v > 0 ? j.positive : j.negative}`);
+  }
+  return out;
+}
+
 export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
   const yaw = yawOf(body, s);
+  const pose = poseBody(body, s.joints);
   const R = poseMatrix({ yaw, lordotic: s.lordotic, tilt: s.tilt });
   const setup = buildSetup({
     R,
-    centerZ: centerDepth(body, R, s.gapCm),
+    centerZ: centerDepth(body, pose, R, s.gapCm),
     sidCm: s.sidCm,
     crAngle: s.crAngle,
     beam: s.beam,
   });
-  const position = describePosition(yaw, s.lordotic, s.tilt, s.crAngle);
+  const position = describePosition(yaw, s.lordotic, s.tilt, s.crAngle, body.words);
+  position.details.push(...jointDetails(body, s));
 
   // Display convention. AP/PA/obliques: anatomical position, as if the
   // viewer faces the patient (patient's right on viewer's left). In IR
@@ -166,8 +187,10 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
   let convention: string;
   if (position.isLateral) {
     // A/P are anterior/posterior, which every part has, so they are not gated.
+    // A part whose +z is not anterior (the foot's is its dorsum) names its own.
+    const { front, back } = body.words?.lateralEdges ?? { front: "A", back: "P" };
     const anteriorRight = applyMat(R, [0, 0, 1])[0] > 0;
-    const edges = anteriorRight ? { left: "P", right: "A" } : { left: "A", right: "P" };
+    const edges = anteriorRight ? { left: back, right: front } : { left: front, right: back };
     if (body.namesPatientSides) {
       const sideNearIR = leftWorld[2] < 0 ? "L" : "R";
       markers = { ...edges, lateralSide: sideNearIR };
@@ -185,7 +208,7 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
     // here - the laterals' wording - would be true of the AP and FALSE of the
     // PA, which is the whole reason the mirror exists.
     markers = { left: null, right: null };
-    convention = "Viewed from the front, as in anatomical position";
+    convention = body.words?.squareConvention ?? "Viewed from the front, as in anatomical position";
   }
 
   // Which way the patient's left ends up on the display x axis. The mirror
@@ -222,7 +245,7 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
 
   const landmarks: Record<string, ProjectedLandmark> = {};
   for (const lm of body.landmarks) {
-    const w = toWorld(setup, lm.position);
+    const w = toWorld(setup, pose.point(lm.id, lm.position));
     checkPoint(w);
     landmarks[lm.id] = {
       id: lm.id,
@@ -234,7 +257,7 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
   }
 
   const shapes: Shape2D[] = body.primitives.map((prim) => {
-    const world = primitiveSamples(prim).map((p) => toWorld(setup, p));
+    const world = primitiveSamples(prim).map((p) => toWorld(setup, pose.point(prim.id, p)));
     for (const w of world) checkPoint(w);
     const pts = world.map((w) => toDisplay(projectWorld(setup, w)));
     if (prim.kind === "tube") {
@@ -277,6 +300,7 @@ export function computeImage(body: BodyPart, s: PositioningState): ImageResult {
 
   return {
     setup,
+    pose,
     position,
     flipped,
     convention,

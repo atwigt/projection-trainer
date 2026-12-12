@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { PositioningState } from "../../data/types";
+import type { MotionWords, PositioningState } from "../../data/types";
 import { CM_PER_INCH, UNIT_CHOICES, formatLength } from "../../geometry/units";
 import { body, useStore } from "../../state/store";
 
@@ -82,6 +82,64 @@ const signed = (v: number, pos: string, neg: string, zero = "neutral") => {
   return r === 0 ? `0° (${zero})` : `${r > 0 ? "+" : ""}${r}° ${r > 0 ? pos : neg}`;
 };
 
+/** The trunk wording every part used before parts could word their own. */
+const TRUNK_ROTATION: MotionWords = {
+  label: "Rotation about long axis",
+  minLabel: "◀ R side posterior",
+  maxLabel: "R side anterior ▶",
+  positive: "R anterior",
+  negative: "R posterior",
+};
+const TRUNK_LEAN: MotionWords = {
+  label: "Lordotic angle",
+  minLabel: "◀ lean forward",
+  maxLabel: "lean back ▶",
+  positive: "back",
+  negative: "forward",
+};
+const TRUNK_TILT: MotionWords = {
+  label: "Tilt (lateral lean)",
+  minLabel: "◀ head toward pt's L",
+  maxLabel: "head toward pt's R ▶",
+  positive: "toward R",
+  negative: "toward L",
+};
+
+/**
+ * One slider per joint of the current part, for bending the part itself:
+ * the whole-part sliders above turn it on the receptor, these move one piece
+ * against another. Picking a standard view sets these too.
+ */
+export function JointControls() {
+  const bodyId = useStore((s) => s.bodyId);
+  const joints = useStore((s) => s.pos.joints);
+  const setJoint = useStore((s) => s.setJoint);
+  const locked = useStore((s) => s.session?.phase === "animating");
+  const b = body(bodyId);
+  if (!b.joints?.length) return null;
+  return (
+    <Card title="Joints">
+      {b.joints.map((j) => {
+        const v = joints?.[j.id] ?? 0;
+        return (
+          <Slider
+            key={j.id}
+            label={j.name}
+            value={v}
+            min={j.min}
+            max={j.max}
+            minLabel={`◀ ${j.negative}`}
+            maxLabel={`${j.positive} ▶`}
+            readout={signed(v, j.positive, j.negative)}
+            onChange={(deg) => setJoint(j.id, deg)}
+            disabled={locked}
+          />
+        );
+      })}
+    </Card>
+  );
+}
+
 export function PositionControls() {
   const bodyId = useStore((s) => s.bodyId);
   const pos = useStore((s) => s.pos);
@@ -90,6 +148,9 @@ export function PositionControls() {
   const locked = useStore((s) => s.session?.phase === "animating");
   const b = body(bodyId);
   const set = (p: Partial<PositioningState>) => setPos(p);
+  const rot = b.words?.rotation ?? TRUNK_ROTATION;
+  const lean = b.words?.lean ?? TRUNK_LEAN;
+  const tilt = b.words?.tilt ?? TRUNK_TILT;
 
   return (
     <Card title="Patient position">
@@ -107,35 +168,35 @@ export function PositionControls() {
         ))}
       </div>
       <Slider
-        label="Rotation about long axis"
+        label={rot.label}
         value={pos.yawOffset}
         min={-60}
         max={60}
-        minLabel="◀ R side posterior"
-        maxLabel="R side anterior ▶"
-        readout={signed(pos.yawOffset, "R anterior", "R posterior", "preset")}
+        minLabel={rot.minLabel}
+        maxLabel={rot.maxLabel}
+        readout={signed(pos.yawOffset, rot.positive, rot.negative, "preset")}
         onChange={(v) => set({ yawOffset: v })}
         disabled={locked}
       />
       <Slider
-        label="Lordotic angle"
+        label={lean.label}
         value={pos.lordotic}
         min={-30}
         max={40}
-        minLabel="◀ lean forward"
-        maxLabel="lean back ▶"
-        readout={signed(pos.lordotic, "back", "forward")}
+        minLabel={lean.minLabel}
+        maxLabel={lean.maxLabel}
+        readout={signed(pos.lordotic, lean.positive, lean.negative)}
         onChange={(v) => set({ lordotic: v })}
         disabled={locked}
       />
       <Slider
-        label="Tilt (lateral lean)"
+        label={tilt.label}
         value={pos.tilt}
         min={-30}
         max={30}
-        minLabel="◀ head toward pt's L"
-        maxLabel="head toward pt's R ▶"
-        readout={signed(pos.tilt, "toward R", "toward L")}
+        minLabel={tilt.minLabel}
+        maxLabel={tilt.maxLabel}
+        readout={signed(pos.tilt, tilt.positive, tilt.negative)}
         onChange={(v) => set({ tilt: v })}
         disabled={locked}
       />
@@ -145,6 +206,8 @@ export function PositionControls() {
 
 export function BeamControls() {
   const pos = useStore((s) => s.pos);
+  const bodyId = useStore((s) => s.bodyId);
+  const crWords = body(bodyId).words?.cr ?? { positive: "cephalic", negative: "caudal" };
   const setPos = useStore((s) => s.setPos);
   const units = useStore((s) => s.units);
   const locked = useStore((s) => s.session?.phase === "animating");
@@ -155,12 +218,12 @@ export function BeamControls() {
         value={pos.crAngle}
         min={-40}
         max={40}
-        minLabel="◀ caudal"
-        maxLabel="cephalic ▶"
+        minLabel={`◀ ${crWords.negative}`}
+        maxLabel={`${crWords.positive} ▶`}
         readout={
           Math.round(pos.crAngle) === 0
             ? "0° (perpendicular)"
-            : `${Math.abs(Math.round(pos.crAngle))}° ${pos.crAngle > 0 ? "cephalic" : "caudal"}`
+            : `${Math.abs(Math.round(pos.crAngle))}° ${pos.crAngle > 0 ? crWords.positive : crWords.negative}`
         }
         onChange={(v) => setPos({ crAngle: v })}
         disabled={locked}

@@ -209,7 +209,7 @@ describe.each(ENTRIES)("side claims: %s", (key, entry) => {
  * asserted: every label has to say which side it is, because an unlabelled
  * extremity landmark is an invitation to read it as either.
  */
-const SINGLE_SIDED = ["shoulder", "elbow", "hand"];
+const SINGLE_SIDED = ["shoulder", "elbow", "hand", "foot"];
 
 describe("single-sided parts", () => {
   it("are all registered, so the block below cannot quietly cover nothing", () => {

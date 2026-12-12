@@ -167,7 +167,15 @@ describe("a crossed landmark reads as crossed, in both places", () => {
  */
 const SIDE_POLICY: Record<
   string,
-  { namesSides: boolean; square: string; lateral?: Partial<PositioningState> }
+  {
+    namesSides: boolean;
+    square: string;
+    lateral?: Partial<PositioningState>;
+    /** Caption on a square view of a part that names no sides; default below. */
+    squareCaption?: string;
+    /** Edge letters on a lateral; default A and P. */
+    lateralEdges?: [string, string];
+  }
 > = {
   chest: { namesSides: true, square: "PA", lateral: { presetId: "LLAT" } },
   // No lateral row for the pelvis, and that is a fact about the sliders, not
@@ -181,6 +189,15 @@ const SIDE_POLICY: Record<
   shoulder: { namesSides: true, square: "AP", lateral: { presetId: "AP_INT", yawOffset: -60 } },
   elbow: { namesSides: false, square: "AP", lateral: { presetId: "LAT" } },
   hand: { namesSides: false, square: "PA", lateral: { presetId: "LAT" } },
+  // The foot's +z is its dorsum, so its lateral edges are dorsal and plantar,
+  // and its AP is seen from above the dorsum rather than "from the front".
+  foot: {
+    namesSides: false,
+    square: "AP",
+    lateral: { presetId: "LAT" },
+    squareCaption: "Viewed from above the dorsum, toes up",
+    lateralEdges: ["D", "Pl"],
+  },
 };
 
 describe("which parts put a left and a right on the image", () => {
@@ -213,7 +230,7 @@ describe("which parts put a left and a right on the image", () => {
         expect(caption()).toContain("patient's right on viewer's left");
       } else {
         expect(edgeMarkers()).toEqual([]);
-        expect(caption()).toBe("Viewed from the front, as in anatomical position");
+        expect(caption()).toBe(c.squareCaption ?? "Viewed from the front, as in anatomical position");
       }
     });
 
@@ -224,10 +241,12 @@ describe("which parts put a left and a right on the image", () => {
       // the hand and the elbow printed a boxed lead "L" over a model of the
       // patient's RIGHT limb, on every reachable lateral state.
       show(Radiograph2D, c.lateral!, id);
-      // A and P are anterior and posterior, so every part's lateral has them.
+      // Every lateral has a front and a back edge: A and P, unless the part names
+      // its own (the foot's dorsal and plantar).
       // Their presence is also the premise that this state IS a lateral: on
       // anything else the edges are R and L, or nothing.
-      expect(edgeMarkers().filter((m) => m === "A" || m === "P").sort()).toEqual(["A", "P"]);
+      const [front, back] = c.lateralEdges ?? ["A", "P"];
+      expect(edgeMarkers().filter((m) => m === front || m === back).sort()).toEqual([front, back].sort());
       const sideClaims = edgeMarkers().filter((m) => m === "R" || m === "L");
       if (c.namesSides) {
         // WHICH letter is the side against the IR is not asserted here;

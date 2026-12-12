@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Primitive } from "../../data/types";
+import type { Pose } from "../../geometry/articulate";
 import { projectWorld, type Setup } from "../../geometry/projection";
 import { ellipsoidMatrix, smoothCurve } from "../../geometry/shapes";
 import type { Mat3, Vec3 } from "../../geometry/vec";
@@ -44,8 +45,20 @@ function usePrimitiveGeometry(p: Primitive): THREE.BufferGeometry {
   }, [p]);
 }
 
-function PrimitiveMesh({ p, highlighted }: { p: Primitive; highlighted: boolean }) {
+function PrimitiveMesh({ p, highlighted, pose }: { p: Primitive; highlighted: boolean; pose: Pose }) {
   const geometry = usePrimitiveGeometry(p);
+  // A joint moves a primitive rigidly, so its mesh keeps the geometry it was
+  // built with and only its matrix changes: the same transform computeImage
+  // applies to the same primitive's sample points.
+  const mesh = useRef<THREE.Mesh>(null);
+  const T = pose.of(p.id);
+  useEffect(() => {
+    const m = mesh.current;
+    if (!m) return;
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(matrix4(T.R, T.t));
+    m.matrixWorldNeedsUpdate = true;
+  }, [T]);
   // A highlighted bone is forced fully opaque. Several parts model bone behind
   // a translucent soft-tissue envelope, and a picked-out structure that is
   // still being blended into its surroundings is the thing the reader asked to
@@ -53,7 +66,7 @@ function PrimitiveMesh({ p, highlighted }: { p: Primitive; highlighted: boolean 
   const opacity = highlighted ? 1 : p.opacity ?? 1;
   const transparent = opacity < 1;
   return (
-    <mesh geometry={geometry} renderOrder={transparent ? 2 : 0}>
+    <mesh ref={mesh} geometry={geometry} renderOrder={transparent ? 2 : 0}>
       <meshStandardMaterial
         color={highlighted ? BONE_HIGHLIGHT.color3d : p.color}
         emissive={highlighted ? BONE_HIGHLIGHT.emissive : "#000000"}
@@ -69,7 +82,7 @@ function PrimitiveMesh({ p, highlighted }: { p: Primitive; highlighted: boolean 
   );
 }
 
-function Patient({ setup }: { setup: Setup }) {
+function Patient({ setup, pose }: { setup: Setup; pose: Pose }) {
   const bodyId = useStore((s) => s.bodyId);
   const showLabels = useStore((s) => s.showLabels);
   const hiddenLandmarks = useStore((s) => s.hiddenLandmarks);
@@ -89,12 +102,12 @@ function Patient({ setup }: { setup: Setup }) {
   return (
     <group ref={group}>
       {b.primitives.map((p) => (
-        <PrimitiveMesh key={p.id} p={p} highlighted={highlightedBones.includes(p.id)} />
+        <PrimitiveMesh key={p.id} p={p} pose={pose} highlighted={highlightedBones.includes(p.id)} />
       ))}
       {b.landmarks.filter((lm) => !hiddenLandmarks.includes(lm.id)).map((lm) => {
         const dim = focus && !focus.includes(lm.id) && !lm.id.startsWith("spT");
         return (
-          <group key={lm.id} position={v3(lm.position)}>
+          <group key={lm.id} position={v3(pose.point(lm.id, lm.position))}>
             <mesh renderOrder={3}>
               <sphereGeometry args={[lm.hidden ? 0.35 : 0.7, 16, 12]} />
               <meshBasicMaterial color={lm.color} depthTest={false} transparent opacity={dim ? 0.35 : 1} />
@@ -243,7 +256,7 @@ export function Scene3D() {
         <hemisphereLight args={["#ffffff", "#9aa3ad", 0.9]} />
         <directionalLight position={[-100, 200, 150]} intensity={1.4} />
         <directionalLight position={[120, 60, -100]} intensity={0.5} />
-        <Patient setup={img.setup} />
+        <Patient setup={img.setup} pose={img.pose} />
         <TubeAndReceptor setup={img.setup} />
         <gridHelper args={[400, 20, "#c6ccd3", "#dde1e6"]} position={[0, -60, 80]} />
         <Controls />

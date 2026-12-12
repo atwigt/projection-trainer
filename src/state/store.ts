@@ -55,6 +55,8 @@ export interface AppState {
 
   setBody: (id: string) => void;
   setPos: (p: Partial<PositioningState>) => void;
+  /** One joint's angle, degrees; the other joints keep theirs. */
+  setJoint: (id: string, deg: number) => void;
   applyPreset: (presetId: string) => void;
   resetPositioning: () => void;
   setCameraView: (view: CameraView) => void;
@@ -78,16 +80,37 @@ export const body = (id: string): BodyPart => bodyParts[id].body;
 export const scenariosFor = (id: string): Scenario[] => bodyParts[id].scenarios;
 
 function defaultPos(b: BodyPart): PositioningState {
-  return {
+  const preset = b.presets.find((p) => p.id === b.defaults.presetId);
+  const pos: PositioningState = {
     presetId: b.defaults.presetId,
     yawOffset: 0,
     lordotic: 0,
     tilt: 0,
-    crAngle: 0,
+    crAngle: preset?.crAngle ?? 0,
     sidCm: b.defaults.sidCm,
     gapCm: b.defaults.gapCm,
     beam: "divergent",
   };
+  // Only a part that has joints carries the field, so every other part's
+  // default state is the object it always was.
+  if (b.joints?.length) pos.joints = { ...(preset?.joints ?? {}) };
+  return pos;
+}
+
+/** Every joint angle either state names, interpolated; a missing angle is 0. */
+function lerpJoints(
+  from: PositioningState["joints"],
+  to: PositioningState["joints"],
+  t: number,
+): PositioningState["joints"] {
+  if (!from && !to) return undefined;
+  const out: Record<string, number> = {};
+  for (const id of new Set([...Object.keys(from ?? {}), ...Object.keys(to ?? {})])) {
+    const a = from?.[id] ?? 0;
+    const b = to?.[id] ?? 0;
+    out[id] = a + (b - a) * t;
+  }
+  return out;
 }
 
 // ------------------------------------------------------------- animation
@@ -108,6 +131,7 @@ function lerpState(b: BodyPart, from: PositioningState, to: PositioningState, t:
     sidCm: l(from.sidCm, to.sidCm),
     gapCm: l(from.gapCm, to.gapCm),
     beam: t < 1 ? from.beam : to.beam,
+    ...(from.joints || to.joints ? { joints: lerpJoints(from.joints, to.joints, t) } : {}),
   };
 }
 
@@ -179,8 +203,21 @@ export const useStore = create<AppState>((set, get) => {
       if (get().session?.phase === "animating") return;
       set((s) => ({ pos: { ...s.pos, ...p } }));
     },
+    setJoint: (id, deg) => {
+      if (get().session?.phase === "animating") return;
+      set((s) => ({ pos: { ...s.pos, joints: { ...(s.pos.joints ?? {}), [id]: deg } } }));
+    },
     applyPreset: (presetId) =>
-      set((s) => ({ pos: { ...s.pos, presetId, yawOffset: 0, lordotic: 0, tilt: 0 } })),
+      set((s) => {
+        const b = body(s.bodyId);
+        const preset = b.presets.find((p) => p.id === presetId);
+        const pos: PositioningState = { ...s.pos, presetId, yawOffset: 0, lordotic: 0, tilt: 0 };
+        // A standard view is a whole position: its joints, and its CR angle
+        // when it names one. A part with no joints gets no joints field.
+        if (b.joints?.length) pos.joints = { ...(preset?.joints ?? {}) };
+        if (preset?.crAngle !== undefined) pos.crAngle = preset.crAngle;
+        return { pos };
+      }),
     resetPositioning: () => {
       stopAnimation();
       set((s) => ({ pos: defaultPos(body(s.bodyId)), reference: null }));

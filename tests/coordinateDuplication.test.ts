@@ -91,7 +91,7 @@ describe("coordinate duplication in body-part data", () => {
     // The premise. A sweep that matched nothing would report no duplicates and
     // read exactly like a clean bill of health.
     const names = FILES.map(([p]) => name(p)).sort();
-    expect(names).toEqual(["chest.ts", "elbow.ts", "hand.ts", "pelvis.ts", "shoulder.ts"]);
+    expect(names).toEqual(["chest.ts", "elbow.ts", "foot.ts", "hand.ts", "pelvis.ts", "shoulder.ts"]);
     for (const [path, src] of FILES) {
       const n = [...coordinates(src).values()].reduce((a, v) => a + v.length, 0);
       expect(n, `${name(path)}: extractor found no coordinates at all`).toBeGreaterThan(5);

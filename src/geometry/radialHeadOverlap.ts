@@ -24,7 +24,7 @@ import { RADIAL_HEAD, RADIAL_HEAD_SAMPLES } from "../data/bodyParts/elbow";
 import type { ImageResult } from "./image";
 import { projectWorld, toWorld } from "./projection";
 import { convexHull } from "./shapes";
-import type { Vec2 } from "./vec";
+import type { Vec2, Vec3 } from "./vec";
 
 export interface RadialHeadReading {
   /** Share of the radial head's width over the ulna, 0 to 1. */
@@ -56,8 +56,10 @@ export function radialHeadOverUlna(img: ImageResult): RadialHeadReading | null {
   const ulna = img.shapes.find((s) => s.id === "ulna");
   if (!ulna) return null;
   const toDisplay = (uv: Vec2): Vec2 => (img.flipped ? [-uv[0], uv[1]] : uv);
-  const head = convexHull(RADIAL_HEAD_SAMPLES.map((p) => toDisplay(projectWorld(img.setup, toWorld(img.setup, p)))));
-  const y = projectWorld(img.setup, toWorld(img.setup, RADIAL_HEAD))[1];
+  // The head moves with the radius: pronation turns it, flexion carries it.
+  const at = (p: Vec3) => toWorld(img.setup, img.pose.point("radius", p));
+  const head = convexHull(RADIAL_HEAD_SAMPLES.map((p) => toDisplay(projectWorld(img.setup, at(p)))));
+  const y = projectWorld(img.setup, at(RADIAL_HEAD))[1];
   const h = chordAt(head, y);
   if (!h) return null;
   const headWidth = h[1] - h[0];

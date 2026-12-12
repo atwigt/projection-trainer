@@ -1,5 +1,5 @@
 import { BoneControls, LandmarkControls } from "./components/Controls/Anatomy";
-import { BeamControls, DisplayControls, PositionControls } from "./components/Controls/Controls";
+import { BeamControls, DisplayControls, JointControls, PositionControls } from "./components/Controls/Controls";
 import { Measurements } from "./components/Controls/Measurements";
 import { LearningPanel } from "./components/Learning/LearningPanel";
 import { PositionBadge } from "./components/PositionBadge";
@@ -80,6 +80,7 @@ export default function App() {
           ) : (
             <>
               <PositionControls />
+              <JointControls />
               <BeamControls />
               <Measurements />
               <DisplayControls />

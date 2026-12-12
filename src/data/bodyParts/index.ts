@@ -10,6 +10,7 @@ import { pelvisScenarios } from "../scenarios/pelvis";
 import type { BodyPart } from "../types";
 import { chest } from "./chest";
 import { elbow } from "./elbow";
+import { foot } from "./foot";
 import { hand } from "./hand";
 import { pelvis } from "./pelvis";
 import { shoulder } from "./shoulder";
@@ -22,11 +23,12 @@ export interface BodyPartEntry {
 export const bodyParts: Record<string, BodyPartEntry> = {
   chest: { body: chest, scenarios: chestScenarios },
   pelvis: { body: pelvis, scenarios: pelvisScenarios },
-  // Scenarios are per-part and the shoulder and hand have none yet; the learn panel
+  // Scenarios are per-part and the shoulder, hand and foot have none yet; the learn panel
   // has to read an empty list without falling over.
   shoulder: { body: shoulder, scenarios: [] },
   elbow: { body: elbow, scenarios: elbowScenarios },
   hand: { body: hand, scenarios: [] },
+  foot: { body: foot, scenarios: [] },
 };
 
 export const defaultBodyPartId = "chest";
