@@ -5,6 +5,7 @@
  */
 import type { Scenario } from "../scenarios/types";
 import { chestScenarios } from "../scenarios/chest";
+import { elbowScenarios } from "../scenarios/elbow";
 import { pelvisScenarios } from "../scenarios/pelvis";
 import type { BodyPart } from "../types";
 import { chest } from "./chest";
@@ -21,10 +22,10 @@ export interface BodyPartEntry {
 export const bodyParts: Record<string, BodyPartEntry> = {
   chest: { body: chest, scenarios: chestScenarios },
   pelvis: { body: pelvis, scenarios: pelvisScenarios },
-  // Scenarios are per-part and these parts have none yet; the learn panel
+  // Scenarios are per-part and the shoulder and hand have none yet; the learn panel
   // has to read an empty list without falling over.
   shoulder: { body: shoulder, scenarios: [] },
-  elbow: { body: elbow, scenarios: [] },
+  elbow: { body: elbow, scenarios: elbowScenarios },
   hand: { body: hand, scenarios: [] },
 };
 

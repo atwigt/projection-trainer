@@ -35,7 +35,13 @@ const BONE_DARK = "#c9bfaa";
 const MED_EPI: Vec3 = [3.2, 0.9, -0.4];
 const LAT_EPI: Vec3 = [-2.9, 0.9, -0.4];
 const OLECRANON: Vec3 = [0.3, 1.3, -2.7];
-const RADIAL_HEAD: Vec3 = [-2.1, -1.7, 0.2];
+/**
+ * Exported because the radial-head readout (src/geometry/radialHeadOverlap.ts)
+ * projects the head on its own: the radius is one hull, head to shaft, so the
+ * head has no outline of its own on the image to measure. Both use these same
+ * samples, so the readout measures exactly the head that is drawn.
+ */
+export const RADIAL_HEAD: Vec3 = [-2.1, -1.7, 0.2];
 const JOINT_SPACE: Vec3 = [0, 0, 0];
 
 // ------------------------------------------------------------ distal humerus
@@ -70,6 +76,9 @@ const lateralEpicondyle: HullPrimitive = {
   points: box(...LAT_EPI, 1.7, 1.7, 1.7),
 };
 
+/** The radial head's samples, shared by the radius hull and the readout. */
+export const RADIAL_HEAD_SAMPLES: Vec3[] = box(...RADIAL_HEAD, 2.2, 1.6, 2.2);
+
 // ------------------------------------------------------------------- ulna
 const ulna: HullPrimitive = {
   id: "ulna",
@@ -78,8 +87,17 @@ const ulna: HullPrimitive = {
   layer: "bone",
   color: BONE,
   points: [
-    ...box(0.3, 1.0, -2.2, 2.4, 2.8, 2.4), // olecranon
-    ...box(0.6, -1.2, -0.6, 2.2, 2.6, 2.4), // coronoid / trochlear notch
+    ...box(0.3, 1.0, -2.0, 2.4, 2.8, 2.4), // olecranon (see the coronoid note)
+    // Coronoid / trochlear notch. Placed against the radiographic criteria in
+    // Martensen, Radiographic Image Analysis 6e, ch. 4, rather than by eye:
+    // about 1/8 of the radial head over the ulna on the AP, about 3/4 on a 45
+    // degree medial oblique, and the head clear of the ulna on a 45 degree
+    // lateral oblique. Before (coronoid centred 0.6 medial, 0.6 posterior, 2.2
+    // wide; olecranon 0.2 cm further back) the AP showed a gap between the
+    // radial head and the ulna, which no AP elbow has, and a 45 degree medial
+    // oblique read 7/8. Now: AP 12%, medial oblique 78%, lateral oblique 0%.
+    // tests/elbowScenario.test.ts pins all three readings.
+    ...box(-0.05, -1.2, -1.15, 2.6, 2.6, 2.4),
     ...box(1.0, -8.0, -0.4, 2.0, 11.0, 2.0), // shaft
   ],
 };
@@ -92,7 +110,7 @@ const radius: HullPrimitive = {
   layer: "bone",
   color: BONE,
   points: [
-    ...box(...RADIAL_HEAD, 2.2, 1.6, 2.2), // head
+    ...RADIAL_HEAD_SAMPLES, // head
     ...box(-2.0, -3.4, 0.2, 1.6, 2.0, 1.6), // neck
     ...box(-2.2, -4.6, 0.3, 2.4, 1.6, 2.0), // tuberosity
     ...box(-2.2, -9.5, 0.2, 1.8, 9.0, 1.8), // shaft

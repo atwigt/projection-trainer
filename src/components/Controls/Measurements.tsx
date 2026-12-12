@@ -1,4 +1,5 @@
 import { offsetShort, symmetryVerdict } from "../../geometry/measurementText";
+import { eighthsText, radialHeadOverUlna } from "../../geometry/radialHeadOverlap";
 import { expandLengths, formatLength } from "../../geometry/units";
 import { body, useStore } from "../../state/store";
 import { useImage } from "../../state/useImage";
@@ -34,8 +35,35 @@ export function Measurements() {
       ? "SC-joint symmetry is judged on AP/PA (and oblique) images, not laterals."
       : symmetryVerdict(img.measurements, SC_PAIR, SYMMETRY_TOL);
 
+  // The elbow's rotation criterion. It is a reading of two drawn bones rather
+  // than a point-to-line distance, so it has its own row and not an entry in
+  // `b.measurements`. Laterals get a line saying where it applies instead.
+  const radial = b.id === "elbow" ? radialHeadOverUlna(img) : null;
+
   return (
     <Card title="Measurements">
+      {b.id === "elbow" && (
+        <>
+          <table className="measure">
+            <tbody>
+              <tr>
+                <td>
+                  <span className="dot" style={{ background: b.landmarks.find((x) => x.id === "radialHead")?.color }} />
+                  Radial head over the ulna
+                </td>
+                <td className="num">
+                  {radial === null ? "–" : `${Math.round(radial.fraction * 100)}% (${eighthsText(radial.fraction)})`}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="verdict">
+            {radial === null
+              ? "Radial head overlap is judged on the AP and the obliques, not on laterals."
+              : "Book: AP about 1/8, 45° medial oblique about 3/4, 45° lateral oblique none."}
+          </p>
+        </>
+      )}
       {b.measurements.length > 0 && (
       <table className="measure">
         <tbody>
