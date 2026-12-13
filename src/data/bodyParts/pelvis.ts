@@ -15,6 +15,7 @@
  * they will be refined later, so a short honest list beats a long invented one.
  */
 import type { Vec3 } from "../../geometry/vec";
+import { roundedBox, roundedHull } from "../boneShapes";
 import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Joint, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
@@ -47,15 +48,22 @@ const SYMPHYSIS: Vec3 = [0, -6.0, 3.5];
 const SACRAL_PROMONTORY: Vec3 = [0, 8.0, -4.0];
 const COCCYX: Vec3 = [0, -3.5, -4.0];
 
-function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
-  const pts: Vec3[] = [];
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1])
-      for (const sz of [-1, 1]) pts.push([cx + (sx * w) / 2, cy + (sy * h) / 2, cz + (sz * d) / 2]);
-  return pts;
-}
+/**
+ * `roundedBox` from ../boneShapes under the name every call here already used:
+ * same centre, same extents, the corners rounded off. A hard box drew as a
+ * hexagon from every angle, and that was most of why this part read as cut
+ * out of card.
+ */
+const box = roundedBox;
 
 // ------------------------------------------------------------- innominate
+/**
+ * How far the hip bone's corners are rounded, cm. The outline points are
+ * kept, so the crest, the ASIS and the wing's lateral flare are where they
+ * were; what goes is the straight run and sharp turn between them.
+ */
+const HIP_ROUNDING = 1.5;
+
 /**
  * One hip bone as a single convex hull: iliac wing above, acetabulum and the
  * pubic/ischial ring below. Convex is a real simplification - the obturator
@@ -68,8 +76,11 @@ const innominate = (side: 1 | -1): HullPrimitive => ({
   kind: "hull",
   layer: "bone",
   color: BONE,
-  points: (
-    [
+  // Rounded by HIP_ROUNDING: every point below stays on the surface, the
+  // corners between them do not.
+  points: roundedHull(
+    (
+      [
       L.iliacCrest, // iliac crest, highest point
       L.asis, // ASIS
       [6.5, 10.5, -4.5], // crest, posterior end near the SI joint
@@ -81,8 +92,10 @@ const innominate = (side: 1 | -1): HullPrimitive => ({
       [1.2, -8.5, 2.0], // inferior pubic ramus
       [5.5, -9.0, -1.5], // ischial tuberosity
       [9.0, -4.0, -3.0], // ischial body, posterior
-    ] as Vec3[]
-  ).map((p) => mirror(p, side)),
+      ] as Vec3[]
+    ).map((p) => mirror(p, side)),
+    HIP_ROUNDING,
+  ),
 });
 
 // ------------------------------------------------------------- sacrum

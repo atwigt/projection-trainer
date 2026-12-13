@@ -42,7 +42,14 @@ describe("pelvis: leg rotation", () => {
   });
 
   it("turns both legs the same way anatomically: the greater trochanters both come forward on internal rotation", () => {
-    const front = (id: string) => Math.max(...samples(15, id).map((p) => p[2])) - Math.max(...samples(0, id).map((p) => p[2]));
+    // The front of the greater trochanter itself: the femur's samples lateral
+    // to the neck and above the shaft. Measuring the front of the whole femur
+    // stopped meaning this once the head was drawn as a ball, because the leg
+    // turns about the head's centre and a ball turned about its centre does
+    // not move, so the head's front edge stays the femur's front edge.
+    const gt = (hips: number, id: string) =>
+      samples(hips, id).filter((p) => Math.abs(p[0]) >= 14 && p[1] >= -7).map((p) => p[2]);
+    const front = (id: string) => Math.max(...gt(15, id)) - Math.max(...gt(0, id));
     expect(front("femurL")).toBeGreaterThan(0);
     expect(front("femurR")).toBeGreaterThan(0);
   });

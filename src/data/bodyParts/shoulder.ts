@@ -19,18 +19,19 @@
  * Proportions are approximate and chosen for teaching. Basic landmarks only.
  */
 import type { Vec3 } from "../../geometry/vec";
+import { roundedBox, roundedHull } from "../boneShapes";
 import type { BodyPart, EllipsoidPrimitive, HullPrimitive, Joint, Landmark, Primitive, TubePrimitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
 
-function box(cx: number, cy: number, cz: number, w: number, h: number, d: number): Vec3[] {
-  const pts: Vec3[] = [];
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1])
-      for (const sz of [-1, 1]) pts.push([cx + (sx * w) / 2, cy + (sy * h) / 2, cz + (sz * d) / 2]);
-  return pts;
-}
+/**
+ * `roundedBox` from ../boneShapes under the name every call here already used:
+ * same centre, same extents, the corners rounded off. A hard box drew as a
+ * hexagon from every angle, and that was most of why this part read as cut
+ * out of card.
+ */
+const box = roundedBox;
 
 const HUMERAL_HEAD: Vec3 = [-1.0, 0.8, 0.0];
 const GLENOID: Vec3 = [1.4, 0.0, -0.6];
@@ -39,9 +40,18 @@ const AC_JOINT: Vec3 = [0.6, 5.0, -0.6];
 const CORACOID: Vec3 = [2.6, 3.0, 2.4];
 const SC_JOINT: Vec3 = [15.5, 2.2, 5.5];
 const INF_ANGLE: Vec3 = [5.0, -12.5, -5.2];
+const SUP_ANGLE: Vec3 = [8.0, 4.0, -6.2];
 const HUMERAL_SHAFT_CENTRE: Vec3 = [-1.8, -11.0, 0.0];
 
 // ---------------------------------------------------------------- scapula
+/** How far the blade's corners are rounded in its own plane, cm. */
+const SCAPULA_ROUNDING = 1.0;
+/** The blade's normal: across the plane of the glenoid and the inferior and superior angles. */
+const SCAPULA_NORMAL: Vec3 = (() => {
+  const a: Vec3 = [INF_ANGLE[0] - GLENOID[0], INF_ANGLE[1] - GLENOID[1], INF_ANGLE[2] - GLENOID[2]];
+  const b: Vec3 = [SUP_ANGLE[0] - GLENOID[0], SUP_ANGLE[1] - GLENOID[1], SUP_ANGLE[2] - GLENOID[2]];
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+})();
 const scapula: HullPrimitive = {
   id: "scapula",
   name: "Right scapula",
@@ -49,22 +59,28 @@ const scapula: HullPrimitive = {
   layer: "bone",
   color: BONE_DARK,
   density: 0.5,
-  points: [
-    ACROMION,
-    [-0.2, 4.2, -3.4], // spine of scapula, lateral end
-    GLENOID,
-    [2.2, -1.6, -2.2], // lateral border, upper
-    INF_ANGLE,
-    [8.5, -2.0, -6.0], // medial border
-    [8.0, 4.0, -6.2], // superior angle
-    CORACOID,
-    // A second, slightly deeper copy so the hull is a solid, not a sheet:
-    // ConvexGeometry needs non-coplanar points to build a mesh at all.
-    [-1.2, 4.6, -2.0],
-    [5.0, -12.5, -6.0],
-    [8.5, -2.0, -6.8],
-    [2.2, -1.6, -3.0],
-  ],
+  // The outline points stay on the surface and the corners between them are
+  // rounded in the blade's own plane, so the plate is not made any thicker.
+  points: roundedHull(
+    [
+      ACROMION,
+      [-0.2, 4.2, -3.4], // spine of scapula, lateral end
+      GLENOID,
+      [2.2, -1.6, -2.2], // lateral border, upper
+      INF_ANGLE,
+      [8.5, -2.0, -6.0], // medial border
+      SUP_ANGLE,
+      CORACOID,
+      // A second, slightly deeper copy so the hull is a solid, not a sheet:
+      // ConvexGeometry needs non-coplanar points to build a mesh at all.
+      [-1.2, 4.6, -2.0],
+      [5.0, -12.5, -6.0],
+      [8.5, -2.0, -6.8],
+      [2.2, -1.6, -3.0],
+    ],
+    SCAPULA_ROUNDING,
+    { normal: SCAPULA_NORMAL, normalRadius: 0.2 },
+  ),
 };
 
 // ---------------------------------------------------------------- clavicle
