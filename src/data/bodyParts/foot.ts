@@ -49,12 +49,31 @@
  * drawn toes up rather than in the usual horizontal hanging.
  */
 import type { Vec3 } from "../../geometry/vec";
-import { roundedBox, roundedShaft } from "../boneShapes";
+import { roundedBox, roundedPrism, roundedShaft } from "../boneShapes";
 import type { BodyPart, Hinge, HullPrimitive, Joint, Landmark, Primitive } from "../types";
 
 const BONE = "#ddd5c4";
 const BONE_DARK = "#c9bfaa";
 const SOFT = "#c8b7a6";
+/**
+ * How much the tarsals' and the metatarsal bases' edges are rounded, cm. See
+ * `prism` below; each is capped per bone at a third of its thinnest width.
+ *
+ * CORNER rounds the rims of the two end faces, which is most of what the AP
+ * shows. SECTION rounds the long edges, and less, because rotation closes a
+ * joint by swinging those edges across each other: tests/foot.test.ts pins
+ * that the medial-intermediate cuneiform joint closes on 15 degrees of either
+ * rotation, and at 0.4 it no longer did.
+ *
+ * EDGE_JOINT is for the two edges that make the lateral cuneiform-cuboid
+ * joint. The transverse arch rolls the two bones by different amounts, so they
+ * meet edge to edge, and the oblique's reading of that joint (open at 45
+ * degrees, closed again by 60) is the gap between those edges. Rounded like
+ * the rest, it stayed open at every rotation; at 0.05 it closes by 60 again.
+ */
+const CORNER = 0.4;
+const SECTION = 0.2;
+const EDGE_JOINT = 0.05;
 
 /** Design frame -> part frame: the 3rd metatarsal base centre becomes the origin. */
 const ORIGIN: Vec3 = [0, -0.4, 0.4];
@@ -83,13 +102,21 @@ function section(cx: number, cz: number, w: number, h: number, roll: number): [n
 }
 
 /**
- * A cross-section swept along y, from `y0` to `y1` (design frame). Either end
- * may be a function of x, for a joint face that is not square to the foot.
+ * A cross-section swept along y, from `y0` to `y1` (design frame), with its
+ * edges and corners rounded. Either end may be a function of x, for a joint
+ * face that is not square to the foot.
+ *
+ * The faces stay exactly where the section and the two ends put them, because
+ * they are the joints: the gaps the AP and oblique criteria read are the gaps
+ * between these faces. Only the edges and corners between faces are rounded,
+ * which is what took the midfoot from a stack of bricks to bones.
  */
-function prism(sec: [number, number][], y0: number | ((x: number) => number), y1: number | ((x: number) => number)): Vec3[] {
-  const f = (y: number | ((x: number) => number), x: number) => (typeof y === "number" ? y : y(x));
-  return sec.flatMap(([x, z]) => [at([x, f(y0, x), z]), at([x, f(y1, x), z])]);
-}
+const prism = (
+  sec: [number, number][],
+  y0: number | ((x: number) => number),
+  y1: number | ((x: number) => number),
+  sectionRadius: number | number[] = SECTION,
+): Vec3[] => roundedPrism(sec, y0, y1, CORNER, at, { sectionRadius });
 
 const hull = (id: string, name: string, points: Vec3[], color = BONE): HullPrimitive => ({
   id,
@@ -172,10 +199,10 @@ const NAVICULAR: [number, number][] = [
 const navicular = hull("navicular", "Right navicular", prism(NAVICULAR, -4.65, -3.45));
 const medCuneiform = hull("medCuneiform", "Right medial cuneiform", prism(MED_CUN, -3.3, -1.05));
 const intCuneiform = hull("intCuneiform", "Right intermediate cuneiform", prism(INT_CUN, -3.3, -1.75));
-const latCuneiform = hull("latCuneiform", "Right lateral cuneiform", prism(LAT_CUN, -3.3, -1.15));
+const latCuneiform = hull("latCuneiform", "Right lateral cuneiform", prism(LAT_CUN, -3.3, -1.15, [SECTION, EDGE_JOINT, EDGE_JOINT, SECTION]));
 // The cuboid's distal face slants: the 5th metatarsal base sits more proximal
 // than the 4th.
-const cuboid = hull("cuboid", "Right cuboid", prism(CUBOID, -6.05, (x) => -1.75 - 0.25 * (x - 1.0)), BONE_DARK);
+const cuboid = hull("cuboid", "Right cuboid", prism(CUBOID, -6.05, (x) => -1.75 - 0.25 * (x - 1.0), [EDGE_JOINT, SECTION, SECTION, EDGE_JOINT]), BONE_DARK);
 
 // ------------------------------------------------------------ metatarsals
 interface Ray {
