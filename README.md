@@ -86,6 +86,26 @@ The standard views and what they should show were checked against
 Martensen, *Radiographic Image Analysis* 6e (ch. 4 to 7), and the tests named
 `*Joints.test.ts` and `foot.test.ts` pin those criteria.
 
+## Positioning quiz
+
+Learn mode on the foot has a quiz: "Is this AP foot positioned correctly? If
+not, which way is it rotated?" Each round shows one AP foot, either a true AP
+or rotated 12 to 20 degrees medially or laterally, and the 3D view and the
+position caption stay hidden until the student answers. The result names the
+rotation, puts this image's medial-intermediate cuneiform joint, talus over
+calcaneus and metatarsal base readings beside the true AP's, and can glide the
+foot to the true AP and back.
+
+The grade comes from measuring the image (`judge` in
+`src/data/quizzes/apFoot.ts`), and `tests/footQuiz.test.ts` checks that every
+rotation a round can draw is judged as the rotation it is. Rotations under 12
+degrees are left out because this model's cuneiform joint stays open from
+about 2 degrees medial to 8 degrees lateral, so the image would not show them.
+
+To add a quiz for another view, write a `PositioningQuiz`
+(`src/data/quizzes/types.ts`) and list it under `quizzes` in the part's
+registry entry.
+
 ## Adding a body part
 
 1. Create `src/data/bodyParts/<part>.ts` exporting a `BodyPart`. It contains:

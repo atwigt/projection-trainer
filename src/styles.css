@@ -695,3 +695,29 @@ button:disabled {
 .check-row .muted {
   font-size: 11px;
 }
+
+/* Positioning quiz: the 3D view is covered while a round is open, because it
+   shows which way the part is rotated. */
+.view {
+  position: relative;
+}
+
+.quiz-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--panel);
+  /* Above drei's <Html> labels, which stack from z-index 16777271 down. */
+  z-index: 16777272;
+}
+
+.quiz-score {
+  margin: 0 0 6px;
+  font-variant-numeric: tabular-nums;
+}

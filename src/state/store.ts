@@ -4,6 +4,8 @@ import type { BodyPart, PositioningState } from "../data/types";
 import type { Scenario } from "../data/scenarios/types";
 import { yawOf } from "../geometry/image";
 import { DEFAULT_UNITS, type Units } from "../geometry/units";
+import type { PositioningQuiz, QuizJudgement, QuizRound } from "../data/quizzes/types";
+import { gradeAnswer, playRound, type QuizAnswer, type QuizGrade } from "../learning/quiz";
 import { type ScenarioRun, runScenario } from "../learning/runScenario";
 
 export type Mode = "explore" | "learn";
@@ -14,6 +16,19 @@ export interface ScenarioSession {
   phase: "predict" | "animating" | "result";
   choice: string | null;
   run: ScenarioRun;
+}
+
+export interface QuizSession {
+  quizId: string;
+  /** judge: "positioned correctly?"; direction: "which way?"; result: graded. */
+  phase: "judge" | "direction" | "result";
+  round: QuizRound;
+  judgement: QuizJudgement;
+  answer: QuizAnswer | null;
+  grade: QuizGrade | null;
+  /** After the result, whether the views show the correct position for comparison. */
+  showingCorrect: boolean;
+  score: { right: number; total: number; streak: number };
 }
 
 export interface AppState {
@@ -50,6 +65,8 @@ export interface AppState {
   /** Landmarks emphasised by the current scenario. */
   focus: string[] | null;
   session: ScenarioSession | null;
+  /** The positioning quiz in progress, or null. */
+  quiz: QuizSession | null;
   /** Camera preset for the 3D view; the key bumps on every request. */
   camera: { view: CameraView; key: number };
 
@@ -74,10 +91,19 @@ export interface AppState {
   submit: () => void;
   replay: () => void;
   closeScenario: () => void;
+  startQuiz: (id: string) => void;
+  /** The yes/no answer to "is this positioned correctly?". */
+  answerQuiz: (positionedCorrectly: boolean) => void;
+  answerQuizDirection: (direction: "medial" | "lateral") => void;
+  /** After the result: glide to the correct position and back. */
+  toggleQuizCompare: () => void;
+  nextQuizRound: () => void;
+  closeQuiz: () => void;
 }
 
 export const body = (id: string): BodyPart => bodyParts[id].body;
 export const scenariosFor = (id: string): Scenario[] => bodyParts[id].scenarios;
+export const quizzesFor = (id: string): PositioningQuiz[] => bodyParts[id].quizzes ?? [];
 
 function defaultPos(b: BodyPart): PositioningState {
   const preset = b.presets.find((p) => p.id === b.defaults.presetId);
@@ -162,6 +188,25 @@ const stopAnimation = () => {
 // ------------------------------------------------------------- store
 export const useStore = create<AppState>((set, get) => {
   const initialBody = body(defaultBodyPartId);
+  /** Grades the round and moves the quiz to its result. */
+  const finishQuizRound = (answer: QuizAnswer) => {
+    const q = get().quiz;
+    if (!q) return;
+    const grade = gradeAnswer(answer, q.judgement, q.round);
+    set({
+      quiz: {
+        ...q,
+        phase: "result",
+        answer,
+        grade,
+        score: {
+          right: q.score.right + (grade.right ? 1 : 0),
+          total: q.score.total + 1,
+          streak: grade.right ? q.score.streak + 1 : 0,
+        },
+      },
+    });
+  };
   return {
     bodyId: defaultBodyPartId,
     pos: defaultPos(initialBody),
@@ -175,6 +220,7 @@ export const useStore = create<AppState>((set, get) => {
     units: DEFAULT_UNITS,
     focus: null,
     session: null,
+    quiz: null,
     camera: { view: "overview", key: 0 },
 
     setBody: (id) => {
@@ -194,6 +240,7 @@ export const useStore = create<AppState>((set, get) => {
         pos: defaultPos(body(id)),
         reference: null,
         session: null,
+        quiz: null,
         focus: null,
         highlightedBones: [],
         hiddenLandmarks: [],
@@ -224,7 +271,10 @@ export const useStore = create<AppState>((set, get) => {
     },
     setCameraView: (view) => set((s) => ({ camera: { view, key: s.camera.key + 1 } })),
     setMode: (mode) => {
-      if (mode === "explore") get().closeScenario();
+      if (mode === "explore") {
+        get().closeScenario();
+        get().closeQuiz();
+      }
       set({ mode });
     },
     setTrail: (on) => set((s) => ({ reference: on ? s.pos : null })),
@@ -260,6 +310,7 @@ export const useStore = create<AppState>((set, get) => {
       stopAnimation();
       set({
         mode: "learn",
+        quiz: null,
         session: { id, phase: "predict", choice: null, run: runScenario(b, sc) },
         focus: sc.focus,
         reference: null,
@@ -294,6 +345,76 @@ export const useStore = create<AppState>((set, get) => {
     closeScenario: () => {
       stopAnimation();
       set({ session: null, focus: null });
+    },
+
+    startQuiz: (id) => {
+      const s = get();
+      const quiz = quizzesFor(s.bodyId).find((q) => q.id === id);
+      if (!quiz) return;
+      stopAnimation();
+      const { round, judgement } = playRound(body(s.bodyId), quiz, Math.random);
+      // Straight to the round's position, with no glide: watching the image
+      // move from the last one would show which way the foot turned.
+      set({
+        mode: "learn",
+        session: null,
+        focus: null,
+        reference: null,
+        pos: round.state,
+        quiz: {
+          quizId: id,
+          phase: "judge",
+          round,
+          judgement,
+          answer: null,
+          grade: null,
+          showingCorrect: false,
+          score: { right: 0, total: 0, streak: 0 },
+        },
+      });
+    },
+    answerQuiz: (positionedCorrectly) => {
+      const q = get().quiz;
+      if (!q || q.phase !== "judge") return;
+      if (!positionedCorrectly) {
+        set({ quiz: { ...q, phase: "direction", answer: { positionedCorrectly } } });
+        return;
+      }
+      finishQuizRound({ positionedCorrectly });
+    },
+    answerQuizDirection: (direction) => {
+      const q = get().quiz;
+      if (!q || q.phase !== "direction") return;
+      finishQuizRound({ positionedCorrectly: false, direction });
+    },
+    toggleQuizCompare: () => {
+      const s = get();
+      const q = s.quiz;
+      if (!q || q.phase !== "result") return;
+      const quiz = quizzesFor(s.bodyId).find((x) => x.id === q.quizId);
+      if (!quiz) return;
+      const to = q.showingCorrect ? q.round.state : quiz.correct;
+      set({ quiz: { ...q, showingCorrect: !q.showingCorrect }, reference: q.showingCorrect ? null : q.round.state });
+      animate(body(s.bodyId), s.pos, to, 1200, (pos) => set({ pos }), () => set({ pos: to }));
+    },
+    nextQuizRound: () => {
+      const s = get();
+      const q = s.quiz;
+      if (!q) return;
+      const quiz = quizzesFor(s.bodyId).find((x) => x.id === q.quizId);
+      if (!quiz) return;
+      stopAnimation();
+      const { round, judgement } = playRound(body(s.bodyId), quiz, Math.random);
+      set({
+        reference: null,
+        pos: round.state,
+        quiz: { ...q, phase: "judge", round, judgement, answer: null, grade: null, showingCorrect: false },
+      });
+    },
+    closeQuiz: () => {
+      if (!get().quiz) return;
+      stopAnimation();
+      set({ quiz: null, reference: null });
     },
   };
 });

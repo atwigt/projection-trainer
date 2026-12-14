@@ -39,6 +39,10 @@ function BodyPartPicker() {
 
 export default function App() {
   const mode = useStore((s) => s.mode);
+  // While a quiz round is open the 3D view and the measurements would give the
+  // answer away, so the student judges the image alone.
+  const quizOpen = useStore((s) => s.quiz !== null && s.quiz.phase !== "result");
+  const quizActive = useStore((s) => s.quiz !== null);
   const setMode = useStore((s) => s.setMode);
 
   return (
@@ -66,6 +70,11 @@ export default function App() {
         <section className="view view-3d" aria-label="3D positioning view">
           <div className="view-title">3D setup <span className="muted">drag to orbit · scroll to zoom</span></div>
           <Scene3D />
+          {quizOpen && (
+            <div className="quiz-cover" role="note">
+              Hidden during the quiz. Judge the image, then answer.
+            </div>
+          )}
         </section>
         <section className="view view-2d" aria-label="Radiograph">
           <div className="view-title">Image <span className="muted">as displayed for viewing</span></div>
@@ -75,7 +84,7 @@ export default function App() {
           {mode === "learn" ? (
             <>
               <LearningPanel />
-              <Measurements />
+              {!quizActive && <Measurements />}
             </>
           ) : (
             <>

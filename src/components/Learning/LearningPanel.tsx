@@ -1,6 +1,7 @@
 import { expandLengths, formatLength, type Units } from "../../geometry/units";
-import { scenariosFor, useStore } from "../../state/store";
+import { quizzesFor, scenariosFor, useStore } from "../../state/store";
 import { Card } from "../Controls/Controls";
+import { QuizPanel } from "./QuizPanel";
 
 /**
  * A fact-table cell.
@@ -21,14 +22,18 @@ export function LearningPanel() {
   const bodyId = useStore((s) => s.bodyId);
   const units = useStore((s) => s.units);
   const session = useStore((s) => s.session);
-  const { openScenario, choose, submit, replay, closeScenario, setMode } = useStore.getState();
+  const quizActive = useStore((s) => s.quiz !== null);
+  const { openScenario, choose, submit, replay, closeScenario, setMode, startQuiz } = useStore.getState();
   const scenarios = scenariosFor(bodyId);
+  const quizzes = quizzesFor(bodyId);
   // Scenario wording and explanations carry length tokens — both the fixed
   // text and the sentences `evaluate()` built from the projected images — and
   // this is the one place they are written out. Applied to every string from a
   // scenario, not only the ones known to contain a length, so a token added to
   // any of them later cannot reach the page unexpanded.
   const len = (t: string) => expandLengths(t, units);
+
+  if (quizActive) return <QuizPanel />;
 
   if (!session) {
     return (
@@ -37,7 +42,19 @@ export function LearningPanel() {
           Predict the result, then watch the patient move. Every answer comes from projecting the 3D model,
           not from a lookup table.
         </p>
-        {scenarios.length === 0 && (
+        {quizzes.length > 0 && (
+          <ol className="scenario-list">
+            {quizzes.map((q) => (
+              <li key={q.id}>
+                <button className="scenario-item" onClick={() => startQuiz(q.id)}>
+                  <span className="topic">Quiz</span>
+                  <span className="title">{q.title}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        {scenarios.length === 0 && quizzes.length === 0 && (
           <p className="muted">
             No scenarios for this part yet. Switch to Explore to position it and watch the
             image, or pick another body part.

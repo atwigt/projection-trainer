@@ -1,3 +1,4 @@
+import { useStore } from "../state/store";
 import { useImage } from "../state/useImage";
 
 /**
@@ -12,6 +13,15 @@ import { useImage } from "../state/useImage";
  */
 export function PositionBadge() {
   const img = useImage();
+  // During a quiz round the caption would name the rotation being asked about.
+  const quizOpen = useStore((s) => s.quiz !== null && s.quiz.phase !== "result");
+  if (quizOpen)
+    return (
+      <div className="position-badge" aria-live="polite">
+        <strong>Quiz</strong>
+        <span> · judge the image</span>
+      </div>
+    );
   return (
     <div className="position-badge" aria-live="polite">
       <strong>{img.position.name}</strong>
