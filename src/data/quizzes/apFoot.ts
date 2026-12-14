@@ -13,13 +13,14 @@
  * Every reading below is measured on the drawn image
  * (src/geometry/footCriteria.ts), the same readings tests/foot.test.ts pins.
  *
- * WHY THE ROTATIONS ARE 12 TO 20 DEGREES. In this model the cuneiform joint
- * stays open from about 2 degrees medial to 8 degrees lateral (measured), so a
- * smaller lateral rotation would show a correct-looking cuneiform joint and
- * the quiz would be asking the student to read a sign the image does not
- * show. From 12 degrees either way the joint is closed and the talus reading
- * has moved by an eighth or more, so every rotated round can be told from the
- * picture alone.
+ * WHY THE ROTATIONS ARE 10 TO 20 DEGREES MEDIAL AND 15 TO 25 LATERAL. In this
+ * model the cuneiform joint stays open from about 3 degrees medial to 11
+ * degrees lateral, and at 12 to 14 degrees lateral it has only just closed
+ * (measured). A smaller rotation would show a correct-looking cuneiform joint,
+ * and the quiz would be asking the student to read a sign the image does not
+ * show. In these ranges the two cuneiforms visibly overlap, by 0.05 cm or more
+ * (tests/footQuiz.test.ts), and the talus reading has moved by an eighth or
+ * more, so every rotated round can be told from the picture alone.
  */
 import { foot } from "../bodyParts/foot";
 import { jointSpace, metatarsalBaseBand, overlapShare } from "../../geometry/footCriteria";
@@ -43,8 +44,11 @@ export const AP_FOOT_STATE: PositioningState = {
   joints: { ...(AP.joints ?? {}) },
 };
 
-/** Smallest and largest rotation of a rotated round, degrees. */
-export const ROTATION_RANGE: [number, number] = [12, 20];
+/** Smallest and largest rotation of a rotated round each way, degrees. */
+export const ROTATION_RANGE: Record<"medial" | "lateral", [number, number]> = {
+  medial: [10, 20],
+  lateral: [15, 25],
+};
 
 /** Share of rounds that are positioned correctly. */
 const CORRECT_SHARE = 1 / 3;
@@ -126,7 +130,7 @@ export const apFootQuiz: PositioningQuiz = {
   makeRound(rand) {
     if (rand() < CORRECT_SHARE) return { state: AP_FOOT_STATE, rotationDeg: 0 };
     const sign = rand() < 0.5 ? -1 : 1;
-    const [lo, hi] = ROTATION_RANGE;
+    const [lo, hi] = ROTATION_RANGE[sign < 0 ? "medial" : "lateral"];
     const deg = sign * (lo + Math.floor(rand() * (hi - lo + 1)));
     return { state: { ...AP_FOOT_STATE, yawOffset: deg }, rotationDeg: deg };
   },

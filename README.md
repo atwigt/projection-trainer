@@ -90,7 +90,7 @@ Martensen, *Radiographic Image Analysis* 6e (ch. 4 to 7), and the tests named
 
 Learn mode on the foot has a quiz: "Is this AP foot positioned correctly? If
 not, which way is it rotated?" Each round shows one AP foot, either a true AP
-or rotated 12 to 20 degrees medially or laterally, and the 3D view and the
+or rotated 10 to 20 degrees medially or 15 to 25 degrees laterally, and the 3D view and the
 position caption stay hidden until the student answers. The result names the
 rotation, puts this image's medial-intermediate cuneiform joint, talus over
 calcaneus and metatarsal base readings beside the true AP's, and can glide the
@@ -98,9 +98,9 @@ foot to the true AP and back.
 
 The grade comes from measuring the image (`judge` in
 `src/data/quizzes/apFoot.ts`), and `tests/footQuiz.test.ts` checks that every
-rotation a round can draw is judged as the rotation it is. Rotations under 12
-degrees are left out because this model's cuneiform joint stays open from
-about 2 degrees medial to 8 degrees lateral, so the image would not show them.
+rotation a round can draw is judged as the rotation it is. Smaller rotations
+are left out because this model's cuneiform joint stays open from about 3
+degrees medial to 11 degrees lateral, so the image would not show them.
 
 To add a quiz for another view, write a `PositioningQuiz`
 (`src/data/quizzes/types.ts`) and list it under `quizzes` in the part's

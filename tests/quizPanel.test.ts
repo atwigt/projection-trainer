@@ -31,6 +31,14 @@ const { apFootQuiz } = await import("../src/data/quizzes/apFoot");
 const { foot } = await import("../src/data/bodyParts/foot");
 const { playRound, gradeAnswer } = await import("../src/learning/quiz");
 const { useStore } = await import("../src/state/store");
+const { ROTATION_RANGE } = await import("../src/data/quizzes/apFoot");
+
+/** The rand values that make a round draw `deg`. */
+const randFor = (deg: number): number[] => {
+  if (deg === 0) return [0.1];
+  const [lo, hi] = ROTATION_RANGE[deg < 0 ? "medial" : "lateral"];
+  return [0.9, deg < 0 ? 0.2 : 0.8, (Math.abs(deg) - lo) / (hi - lo + 1) + 1e-9];
+};
 
 const BASE: AppState = useStore.getState();
 
@@ -45,7 +53,7 @@ const render = (c: Parameters<typeof createElement>[0]) => text(renderToStaticMa
 
 /** A quiz session on a foot rotated `deg`, in `phase`. */
 function withQuiz(deg: number, phase: QuizSession["phase"]) {
-  const values = deg === 0 ? [0.1] : [0.9, deg < 0 ? 0.2 : 0.8, (Math.abs(deg) - 12) / 9 + 1e-9];
+  const values = randFor(deg);
   let i = 0;
   const { round, judgement } = playRound(foot, apFootQuiz, () => values[i++ % values.length]);
   const answer = phase === "result" ? { positionedCorrectly: true } : null;

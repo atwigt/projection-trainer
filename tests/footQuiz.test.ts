@@ -26,8 +26,14 @@ const judge = (deg: number) => {
   return apFootQuiz.judge({ image: computeImage(foot, round.state), correct: correctImage, round });
 };
 
-const [LO, HI] = ROTATION_RANGE;
-const ROTATED = Array.from({ length: HI - LO + 1 }, (_, i) => LO + i).flatMap((d) => [d, -d]);
+const span = ([lo, hi]: [number, number]) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+const ROTATED = [...span(ROTATION_RANGE.medial).map((d) => -d), ...span(ROTATION_RANGE.lateral)];
+/** The rand values that make a round draw `deg`. */
+const randFor = (deg: number): number[] => {
+  if (deg === 0) return [0.1];
+  const [lo, hi] = ROTATION_RANGE[deg < 0 ? "medial" : "lateral"];
+  return [0.9, deg < 0 ? 0.2 : 0.8, (Math.abs(deg) - lo) / (hi - lo + 1) + 1e-9];
+};
 
 describe("every round's image shows the rotation it was set up with", () => {
   it("a true AP is judged positioned correctly", () => {
@@ -38,13 +44,13 @@ describe("every round's image shows the rotation it was set up with", () => {
     expect(judge(deg).verdict).toBe(deg > 0 ? "lateral" : "medial");
   });
 
-  it("closes the medial-intermediate cuneiform joint on every rotated round", () => {
+  it("visibly closes the medial-intermediate cuneiform joint on every rotated round", () => {
     // The book's sign that an AP foot is rotated at all. If a round could draw
-    // a rotation that leaves it open, the student would be marked wrong for
-    // trusting it.
-    expect(readApFoot(correctImage).cuneiformJoint).toBeGreaterThan(0);
+    // a rotation that leaves it open, or closes it by a hair no eye could
+    // see, the student would be marked wrong for trusting it.
+    expect(readApFoot(correctImage).cuneiformJoint).toBeGreaterThan(0.05);
     for (const deg of ROTATED)
-      expect(readApFoot(computeImage(foot, roundAt(deg).state)).cuneiformJoint, `${deg}°`).toBeLessThan(0);
+      expect(readApFoot(computeImage(foot, roundAt(deg).state)).cuneiformJoint, `${deg}°`).toBeLessThan(-0.05);
   });
 });
 
@@ -57,12 +63,11 @@ describe("rounds", () => {
 
   it("draws a true AP, or a rotation in the quiz's range either way", () => {
     expect(apFootQuiz.makeRound(seq(0.1)).rotationDeg).toBe(0);
-    expect(apFootQuiz.makeRound(seq(0.5, 0.2, 0)).rotationDeg).toBe(-LO);
-    expect(apFootQuiz.makeRound(seq(0.5, 0.9, 0.999)).rotationDeg).toBe(HI);
+    expect(apFootQuiz.makeRound(seq(0.5, 0.2, 0)).rotationDeg).toBe(-ROTATION_RANGE.medial[0]);
+    expect(apFootQuiz.makeRound(seq(0.5, 0.9, 0.999)).rotationDeg).toBe(ROTATION_RANGE.lateral[1]);
     for (let i = 0; i < 300; i++) {
       const r = apFootQuiz.makeRound(Math.random);
-      const a = Math.abs(r.rotationDeg);
-      expect(a === 0 || (a >= LO && a <= HI), `${r.rotationDeg}`).toBe(true);
+      expect(r.rotationDeg === 0 || ROTATED.includes(r.rotationDeg), `${r.rotationDeg}`).toBe(true);
       expect(r.state.yawOffset).toBe(r.rotationDeg);
       expect(r.state.presetId).toBe("AP");
       expect(r.state.crAngle).toBe(-10);
@@ -139,7 +144,7 @@ describe("the quiz in the store", () => {
   });
   /** Makes the next round a rotation of `deg`: lateral when positive. */
   const nextRoundIs = (deg: number) => {
-    const values = deg === 0 ? [0.1] : [0.9, deg < 0 ? 0.2 : 0.8, (Math.abs(deg) - LO) / (HI - LO + 1) + 1e-9];
+    const values = randFor(deg);
     let i = 0;
     vi.spyOn(Math, "random").mockImplementation(() => values[i++ % values.length]);
   };
@@ -150,12 +155,12 @@ describe("the quiz in the store", () => {
   };
 
   it("puts the round's foot on the screen at once, with nothing to watch move", () => {
-    start(14);
+    start(18);
     const s = useStore.getState();
     expect(s.mode).toBe("learn");
     expect(s.quiz?.phase).toBe("judge");
-    expect(s.quiz?.round.rotationDeg).toBe(14);
-    expect(s.pos.yawOffset).toBe(14);
+    expect(s.quiz?.round.rotationDeg).toBe(18);
+    expect(s.pos.yawOffset).toBe(18);
     expect(frames).toHaveLength(0);
   });
 
